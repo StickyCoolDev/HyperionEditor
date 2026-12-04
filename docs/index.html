@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hyperion Editor - Documentation</title>
-    <meta name="description" content="Official documentation, architectural specifications, and technical guides for Hyperion Video Editor.">
+    <meta name="description" content="Official user guide, system requirements, and tutorials for Hyperion Video Editor.">
     
     <!-- Satoshi Typography & Global Stylesheet -->
     <link rel="preload" href="/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -162,7 +162,7 @@
                 <svg class="w-3.5 h-3.5 text-neutral-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
                 <a href="/docs/" class="hover:text-neutral-900 transition-colors">Docs</a>
                 <svg class="w-3.5 h-3.5 text-neutral-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-                <span class="text-neutral-900">Developer Reference</span>
+                <span class="text-neutral-900">User Guide</span>
             </nav>
 
             <!-- Injected Compile-Time Markdown Content -->
@@ -173,7 +173,7 @@
                 <div class="flex items-center gap-2">
                     <span>Hyperion Video Editor</span>
                     <span>·</span>
-                    <span>Compiled statically at build time</span>
+                    <span>User Guide & Documentation</span>
                 </div>
                 <div class="flex items-center gap-4">
                     <a href="/forum/" class="text-neutral-700 hover:text-neutral-950 font-medium transition-colors">Join Community Forum</a>
@@ -188,12 +188,12 @@
             <h4 class="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mb-3">Quick Navigation</h4>
             <ul class="space-y-1.5 text-xs border-l border-neutral-200/70 pl-3">
                 <li><a href="#getting-started" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Getting Started</a></li>
-                <li><a href="#timeline-canvas-engine" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Timeline & Canvas</a></li>
-                <li><a href="#visual-effects-vfx-engine" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">VFX Engine</a></li>
-                <li><a href="#audio-mixing-processing" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Audio Mixing</a></li>
-                <li><a href="#export-encoding-pipeline" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Export Pipeline</a></li>
-                <li><a href="#troubleshooting-diagnostics" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Troubleshooting</a></li>
-                <li><a href="#keyboard-shortcuts-reference" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Shortcuts Table</a></li>
+                <li><a href="#using-the-timeline" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Using the Timeline</a></li>
+                <li><a href="#visual-effects-vfx" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Visual Effects (VFX)</a></li>
+                <li><a href="#audio-project-settings" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Audio & Settings</a></li>
+                <li><a href="#exporting-your-video" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Exporting Video</a></li>
+                <li><a href="#troubleshooting-tips" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Troubleshooting</a></li>
+                <li><a href="#keyboard-shortcuts" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Keyboard Shortcuts</a></li>
             </ul>
         </div>
 
@@ -240,7 +240,7 @@
                         x-model="searchQuery"
                         type="text" 
                         class="h-9 w-full border-0 bg-transparent pl-3 pr-4 text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-0" 
-                        placeholder="Search documentation sections, topics, shortcuts..."
+                        placeholder="Search user guide, features, shortcuts..."
                     >
                     <button @click="searchOpen = false" class="text-neutral-400 hover:text-neutral-600 text-xs px-1.5 py-0.5 rounded border border-neutral-200">
                         ESC

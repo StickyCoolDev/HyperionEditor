@@ -116,7 +116,7 @@ export default function markdownDocsPlugin() {
           title: h2.title,
           id: h2.id,
           category: title,
-          excerpt: `Technical documentation under ${title}`
+          excerpt: `User guide section under ${title}`
         });
       });
 

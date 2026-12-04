@@ -1,32 +1,28 @@
-# Troubleshooting & Diagnostics
+# Troubleshooting & Tips
 
-This section addresses common edge cases, browser security configurations, WebAssembly memory bounds, and rendering performance diagnostics.
+If you run into playback slowdowns or export issues while editing, try the steps below.
 
-## WebAssembly Memory Allocation Failures
+## Export Stops or Runs Out of Memory
 
-Because Hyperion runs FFmpeg inside a 32-bit WebAssembly environment, memory address space is strictly limited to 2 GB or 4 GB depending on browser flags.
+Large projects—especially long 4K timelines—require substantial system memory.
 
-### Common Symptoms & Solutions:
-- **`RuntimeError: memory access out of bounds`**:
-  Occurs when rendering excessively long 4K projects in a single continuous pass. To prevent this, reduce export resolution to 1080p or lower the frame rate to 30 FPS.
-- **`OOM (Out of Memory) Worker Crash`**:
-  Close background browser tabs to free physical RAM and refresh the editor tab to purge unreferenced canvas texture buffers.
+- **Lower Project Resolution**: Open **Project Settings -> Canvas** and switch from `4K` to `1080p` or `720p`.
+- **Lower Frame Rate**: Set **FPS** to `30` or `24` if you do not require `60 FPS`.
+- **Free System Memory**: Close unused browser tabs and background applications before starting an export.
+- **Trim Unused Footage**: Split and delete unneeded sections of long source clips before exporting.
 
-## Cross-Origin Isolation Check
+## Export Fails to Start
 
-If FFmpeg fails to load with an error stating `SharedArrayBuffer is not defined`:
+- **Check Timeline Contents**: Make sure your timeline contains at least one video, image, or audio clip (VFX-only timelines with no media clips cannot be exported).
+- **Check Internet Connection**: Ensure you have an active connection if exporting for the first time in a new browser session.
+- **Use a Supported Desktop Browser**: For the most reliable results, use an up-to-date version of Chrome, Edge, or Firefox on desktop.
 
-1. Inspect the network response headers of your page in Chrome DevTools (`F12` -> Network -> Headers).
-2. Verify both headers are returned with exact casing:
-   ```http
-   Cross-Origin-Opener-Policy: same-origin
-   Cross-Origin-Embedder-Policy: credentialless
-   ```
-3. If hosting via static CDN or external storage, ensure CORS headers permit worker script evaluation.
+## Choppy Preview Playback
 
-## Hardware Acceleration Diagnostics
+- **Pause While Adjusting Effects**: When tweaking heavy effects like high **Blur** values, pause playback, adjust the slider in the Properties panel, and then press <kbd>Space</kbd> to preview.
+- **Enable Hardware Acceleration**: Make sure hardware/graphics acceleration is turned on in your browser's system settings so video frames play smoothly.
+- **Close Extra Tabs**: Keeping multiple heavy tabs open can reduce the memory and processing power available for smooth previewing.
 
-Ensure your browser is using discrete or integrated GPU acceleration for canvas compositing:
+## Missing Clips After Clearing Browser Data
 
-- **Chrome / Chromium**: Navigate to `chrome://gpu` and verify **Rasterization** and **Canvas** display `Hardware accelerated`.
-- **Firefox**: Check `about:support` under **Graphics** -> **Compositing: WebRender**.
+Your imported media and project settings are saved locally in your browser. If you clear your browser site data or switch to a private/incognito window, your Media Bin will start empty—simply re-import your source files to continue editing.

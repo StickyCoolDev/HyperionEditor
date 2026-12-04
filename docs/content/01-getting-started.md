@@ -1,42 +1,34 @@
 # Getting Started
 
-Welcome to the official developer and creator documentation for Hyperion Video Editor. Hyperion is a client-side video production studio that runs entirely inside modern web browsers. It eliminates cloud rendering costs by leveraging hardware-accelerated WebAssembly (FFmpeg) and HTML5 Canvas compositing directly on the client machine.
-
-## Architecture Overview
-
-Hyperion operates as a self-contained Single-Page/Multi-Page Application. Rather than uploading multi-gigabyte raw video files to external processing servers, your media stays private on your local machine:
-
-- **Local Media Bin**: Assets are registered into an in-memory blob cache and indexed via client-side IndexedDB stores.
-- **Canvas Timeline Engine**: Renders composite video frames at up to 60 FPS using an off-screen HTML5 `<canvas>` context with sub-pixel playhead precision.
-- **Web Audio Pipeline**: Routes multi-track audio through Web Audio API GainNode networks, ensuring synchronized real-time playback and level monitoring.
-- **In-Browser FFmpeg WASM**: Encodes output video streams to MP4 (H.264 / AAC) using WebAssembly threads and SIMD acceleration.
+Welcome to the user guide for **Hyperion Editor**. Hyperion is a browser-based video editor designed to help you import media, arrange multi-track timelines, apply visual effects, and export finished videos directly from your browser without uploading files to external servers.
 
 ## System Requirements
 
-To ensure stable playback and WebAssembly video compilation, the following browser capabilities are required:
+To ensure smooth playback and reliable video exports, your device should meet the following requirements:
 
 | Component | Minimum Requirement | Recommended |
 |---|---|---|
-| Browser | Chromium 92+, Firefox 90+, Safari 16.4+ | Chrome / Edge 115+ with WebGPU & SIMD |
-| Memory (RAM) | 4 GB free system memory | 8 GB+ free memory for 4K timelines |
-| CPU | Multi-core 64-bit processor | 6+ physical CPU cores for WASM threads |
-| Storage | 2 GB free disk space (temporary blob storage) | Fast NVMe SSD storage |
+| **Browser** | Chrome 92+, Firefox 90+, Safari 16.4+ | Chrome or Edge 115+ |
+| **Memory (RAM)** | 4 GB free system memory | 8 GB+ free memory for 4K projects |
+| **Processor (CPU)** | Multi-core 64-bit processor | 6+ CPU cores for faster exports |
+| **Storage** | 2 GB free disk space | Fast SSD storage |
 
-## Cross-Origin Isolation Requirements
+## Workspace Overview
 
-Hyperion utilizes `SharedArrayBuffer` to execute multi-threaded FFmpeg encoding inside Web Workers. To satisfy modern browser security restrictions, the server hosting Hyperion must serve the following HTTP response headers:
+When you open Hyperion Editor, the workspace is organized into four main areas:
 
-```http
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: credentialless
-```
+- **Top Header Bar**: Switch colour themes, toggle fullscreen mode, open **Project Settings** (gear icon), and click **Export Video** (download icon) when your edit is ready.
+- **Media Bin (Left Panel)**: Stores your imported video, audio, and image files. Click the **+** icon to add files, hover over an item to preview its duration, or click the trash icon on hover to remove it.
+- **Preview & Player Controls (Center)**: Displays your project at the active playhead position along with the current timecode, **Skip Back** (5 seconds), **Play / Pause**, and **Skip Forward** (5 seconds) buttons.
+- **Properties Panel (Right Panel)**: Displays details for the currently selected clip (type, start time, and duration) and provides sliders and color controls whenever a visual effect clip is selected.
+- **Timeline (Bottom Panel)**: Lets you arrange video, audio, and visual effect clips across multiple tracks, scrub through your project, split clips, undo or redo changes, and zoom in or out.
 
-When running in local development mode or behind proxy gateways, ensure these headers are configured in your development server headers profile.
+## Importing Media
 
-## Importing Media Assets
+You can bring video, audio, and image files into your project in three ways:
 
-Hyperion supports dragging and dropping media files directly onto the workspace or importing via the **Media Bin**:
+1. **Media Bin Upload**: Click the **+** button at the top of the **Media Bin** panel on the left and select one or more files from your device.
+2. **Drag and Drop**: Drag video, image, or audio files directly from your computer and drop them anywhere onto the editor window.
+3. **Timeline Quick Insert**: Press and hold on an empty spot on any timeline track until the **Add new media** button appears, click it, and either upload a new file or choose one already saved in your **Project Media Library**.
 
-1. Click **Add Media** in the left sidebar or drag media files directly into the timeline canvas.
-2. Supported container formats include `.mp4`, `.webm`, `.mov`, `.mp3`, `.wav`, `.png`, and `.jpg`.
-3. Clips appear in the **Media Bin** with automatic thumbnail generation and audio duration probes.
+Supported media formats include `.mp4`, `.webm`, `.mov`, `.mp3`, `.wav`, `.png`, and `.jpg`.
