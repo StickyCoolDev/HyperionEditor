@@ -12,15 +12,18 @@ Speed up your editing workflow with Hyperion's keyboard shortcuts and quick mous
 | <kbd>Shift</kbd> + <kbd>←</kbd> / <kbd>→</kbd> | **Fast Pan** | Scrolls the timeline view in larger steps |
 | <kbd>Ctrl</kbd> / <kbd>Alt</kbd> + Scroll | **Zoom Timeline** | Zooms the timeline in or out (also works by scrolling over the ruler) |
 
-## Clip Editing
+## Clip, Audio, and Keyframe Editing
 
 | Shortcut | Action | Description |
 |---|---|---|
 | <kbd>S</kbd> | **Split Clip** | Splits the selected clip (or clip under the playhead) at the playhead position |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | **Delete Clip** | Removes the currently selected clip from the timeline |
+| <kbd>E</kbd> | **Split Audio from Video** | Mutes the selected video clip and extracts its audio onto an audio track |
+| <kbd>N</kbd> | **Toggle Snapping** | Enables or disables magnetic snapping to clip edges and the playhead |
+| <kbd>Alt</kbd> + Drag / Trim | **Bypass Snapping** | Temporarily disables snapping while moving or trimming a clip |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | **Delete Clip or Keyframe** | Deletes the selected keyframe diamond (if focused) or the selected clip |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | **Undo** | Reverts the last timeline change (use <kbd>Cmd</kbd> + <kbd>Z</kbd> on macOS) |
 | <kbd>Ctrl</kbd> + <kbd>Y</kbd> | **Redo** | Re-applies an undone change (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>) |
-| <kbd>Shift</kbd> + Drag Corner | **Proportional Resize** | Keeps an image's original aspect ratio while resizing it in the preview |
+| <kbd>Shift</kbd> + Drag Corner | **Proportional Resize** | Keeps a video or image clip's original aspect ratio while resizing in the preview |
 
 ## Mouse & Touch Gestures
 
@@ -28,7 +31,9 @@ Speed up your editing workflow with Hyperion's keyboard shortcuts and quick mous
 |---|---|---|
 | **Right-click** or **Press & Hold** | Empty track space | Opens the **Add new media** button to insert clips or VFX |
 | **Right-click** or **Press & Hold** | Track header | Opens the Track Menu (**Add Track Below**, **Add VFX Track**, **Delete Track**) |
-| **Right-click** or **Press & Hold** | Any timeline clip | Opens the delete confirmation prompt for that clip |
+| **Right-click** or **Press & Hold** | Any timeline clip | Opens the Clip Menu (**Split at Playhead**, **Split Audio to Track**, **Mute / Unmute Video Audio**, **Delete Clip**) |
+| **Click / Drag** | Keyframe diamond on a clip | Jumps the playhead to the keyframe or retimes it horizontally along the clip |
+| **Drag** | Preview transform gizmo | Moves, resizes (corners), or rotates (top handle) the selected video or image clip |
 
 ## Documentation Page
 

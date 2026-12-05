@@ -1,12 +1,30 @@
 # Audio & Project Settings
 
-Use **Project Settings** and the timeline audio tracks to control sound quality, video canvas dimensions, frame rate, and editor appearance.
+Use **Project Settings**, the **Properties** panel, and timeline audio tracks to split audio from video, animate volume levels, and control sound quality, canvas dimensions, frame rate, and editor appearance.
 
 ## Working with Audio Tracks
 
 - Place audio files (`.mp3`, `.wav`, and other supported audio formats) onto track **A1**, or add additional audio tracks from the track header menu (**Right-click** / **press and hold** a track header -> **Add Track Below**).
-- Audio clips can be dragged to align with dialogue or music cues, trimmed from either edge, and split at the playhead using <kbd>S</kbd>.
-- Video clips placed on video tracks also play their built-in audio automatically during timeline playback.
+- Audio clips can be dragged horizontally to align with dialogue or music cues, dragged vertically between audio tracks, trimmed from either edge, and split at the playhead using <kbd>S</kbd>.
+- Video clips placed on video tracks play their built-in audio automatically unless muted or split onto a separate track.
+
+## Splitting Audio from Video
+
+You can detach a video clip's audio onto its own dedicated audio track so you can move, trim, duck, or delete the audio independently of the picture:
+
+1. Select any **video clip** on the timeline.
+2. Trigger **Split Audio** in any of four ways:
+   - Press <kbd>E</kbd>.
+   - Click the **Split Audio** (waveform) icon in the timeline toolbar.
+   - Click **Split Audio** under **Video Audio** in the **Properties** panel.
+   - **Right-click** the video clip and choose **Split Audio to Track**.
+
+When split, Hyperion mutes the source video clip (marked with `[MUTED]` on the clip label) and creates an independent audio clip aligned to the exact same start position, duration, and trim offset. If existing audio tracks overlap that time range, Hyperion automatically creates a new audio track (`A2`, `A3`, etc.) so nothing collides.
+
+## Muting & Keyframing Audio Volume
+
+- **Mute / Unmute Video Audio**: Select a video clip and click **Mute** / **Unmute** in the **Properties** panel (or right-click the clip and toggle **Mute Video Audio**).
+- **Audio Level & Keyframes**: For any audio clip or unmuted video clip, adjust **Audio Level** (`0%` – `100%`) in the **Properties** panel. Click the **◆** keyframe button next to **Audio Level** to animate fade-ins, fade-outs, or music ducking under dialogue during both live preview and final export.
 
 ## Audio Output Settings
 

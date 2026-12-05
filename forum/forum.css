@@ -68,6 +68,12 @@ body {
   color: var(--pico-muted-color);
 }
 
+@supports (corner-shape: squircle) {
+  .thread-tag {
+    corner-shape: squircle;
+  }
+}
+
 .thread-meta {
   display: flex;
   gap: 1rem;

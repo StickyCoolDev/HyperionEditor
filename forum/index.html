@@ -35,6 +35,11 @@
             background: #d4d4d4;
             border-radius: 3px;
         }
+        @supports (corner-shape: squircle) {
+            ::-webkit-scrollbar-thumb {
+                corner-shape: squircle;
+            }
+        }
         ::-webkit-scrollbar-thumb:hover {
             background: #a3a3a3;
         }

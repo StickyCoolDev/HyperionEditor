@@ -53,3 +53,14 @@ button, input, select, textarea, optgroup {
     font-family: 'Satoshi', sans-serif;
     font-weight: 900;
 }
+
+/* Squircle corners when supported by the browser, falling back to regular border-radius */
+@supports (corner-shape: squircle) {
+    .rounded,
+    [class*="rounded-"]:not(.rounded-full):not(.rounded-none),
+    .icon-btn,
+    #export-toast,
+    ::-webkit-scrollbar-thumb {
+        corner-shape: squircle;
+    }
+}

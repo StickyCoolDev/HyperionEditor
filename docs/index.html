@@ -35,6 +35,11 @@
             background: #d4d4d4;
             border-radius: 3px;
         }
+        @supports (corner-shape: squircle) {
+            ::-webkit-scrollbar-thumb {
+                corner-shape: squircle;
+            }
+        }
         ::-webkit-scrollbar-thumb:hover {
             background: #a3a3a3;
         }
@@ -189,6 +194,7 @@
             <ul class="space-y-1.5 text-xs border-l border-neutral-200/70 pl-3">
                 <li><a href="#getting-started" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Getting Started</a></li>
                 <li><a href="#using-the-timeline" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Using the Timeline</a></li>
+                <li><a href="#keyframing-animation" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Keyframing &amp; Animation</a></li>
                 <li><a href="#visual-effects-vfx" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Visual Effects (VFX)</a></li>
                 <li><a href="#audio-project-settings" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Audio & Settings</a></li>
                 <li><a href="#exporting-your-video" class="text-neutral-600 hover:text-neutral-950 transition-colors block py-0.5">Exporting Video</a></li>

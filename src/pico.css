@@ -85,6 +85,12 @@ header.pico-header nav {
   transition: all 0.15s ease;
 }
 
+@supports (corner-shape: squircle) {
+  .docs-sidebar nav a {
+    corner-shape: squircle;
+  }
+}
+
 .docs-sidebar nav a:hover,
 .docs-sidebar nav a.active {
   color: var(--pico-color);
@@ -176,6 +182,12 @@ article.forum-card {
   padding: 1.25rem;
   border-radius: var(--pico-border-radius);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+@supports (corner-shape: squircle) {
+  article.forum-card {
+    corner-shape: squircle;
+  }
 }
 
 article.forum-card:hover {

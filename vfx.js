@@ -1,3 +1,10 @@
+function getEvaluatedVfxParam(block, prop, fallback, playheadX) {
+    if (window.KeyframeEngine && typeof playheadX === 'number') {
+        return window.KeyframeEngine.evaluate(block, prop, playheadX, fallback);
+    }
+    return fallback;
+}
+
 const VFXEngine = {
     preApplyVFX: function(ctx, activeVfxBlocks, canvasW, canvasH, time) {
         if (!activeVfxBlocks || activeVfxBlocks.length === 0) return;
@@ -10,20 +17,28 @@ const VFXEngine = {
             const effect = block.vfxParams || {};
             
             if (effect.type === 'shake') {
-                const intensity = effect.intensity !== undefined ? effect.intensity : 15;
-                shakeX += (Math.random() - 0.5) * intensity;
-                shakeY += (Math.random() - 0.5) * intensity;
+                const rawIntensity = effect.intensity !== undefined ? effect.intensity : 15;
+                const intensity = getEvaluatedVfxParam(block, 'vfx_intensity', rawIntensity, time);
+                const seed = (time || 0) * 0.37 + (block.x || 0) * 0.11;
+                const nx = Math.sin(seed * 3.1) * 0.6 + Math.cos(seed * 7.3) * 0.4;
+                const ny = Math.cos(seed * 4.7) * 0.6 + Math.sin(seed * 6.1) * 0.4;
+                shakeX += nx * intensity * 0.5;
+                shakeY += ny * intensity * 0.5;
             } else if (effect.type === 'blur') {
-                const amount = effect.amount !== undefined ? effect.amount : 10;
+                const rawAmount = effect.amount !== undefined ? effect.amount : 10;
+                const amount = Math.max(0, getEvaluatedVfxParam(block, 'vfx_amount', rawAmount, time));
                 filters.push(`blur(${amount}px)`);
             } else if (effect.type === 'brightness') {
-                const amount = effect.amount !== undefined ? effect.amount : 1.5;
+                const rawAmount = effect.amount !== undefined ? effect.amount : 1.5;
+                const amount = Math.max(0, getEvaluatedVfxParam(block, 'vfx_amount', rawAmount, time));
                 filters.push(`brightness(${amount})`);
             } else if (effect.type === 'contrast') {
-                const amount = effect.amount !== undefined ? effect.amount : 1.5;
+                const rawAmount = effect.amount !== undefined ? effect.amount : 1.5;
+                const amount = Math.max(0, getEvaluatedVfxParam(block, 'vfx_amount', rawAmount, time));
                 filters.push(`contrast(${amount})`);
             } else if (effect.type === 'grayscale') {
-                const amount = effect.amount !== undefined ? effect.amount : 1;
+                const rawAmount = effect.amount !== undefined ? effect.amount : 1;
+                const amount = Math.max(0, Math.min(1, getEvaluatedVfxParam(block, 'vfx_amount', rawAmount, time)));
                 filters.push(`grayscale(${amount})`);
             }
         }
@@ -50,7 +65,8 @@ const VFXEngine = {
         for (const block of activeVfxBlocks) {
             const effect = block.vfxParams || {};
             if (effect.type === 'tint') {
-                tintColor = effect.color || 'rgba(255, 0, 0, 0.3)';
+                const rawColor = effect.color || 'rgba(255, 0, 0, 0.3)';
+                tintColor = getEvaluatedVfxParam(block, 'vfx_color', rawColor, time);
             } else if (effect.type === 'crt') {
                 showCRT = true;
             }

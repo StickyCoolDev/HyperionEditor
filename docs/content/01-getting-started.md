@@ -1,6 +1,6 @@
 # Getting Started
 
-Welcome to the user guide for **Hyperion Editor**. Hyperion is a browser-based video editor designed to help you import media, arrange multi-track timelines, apply visual effects, and export finished videos directly from your browser without uploading files to external servers.
+Welcome to the user guide for **Hyperion Editor**. Hyperion is a browser-based video editor designed to help you import media, arrange multi-track timelines, animate clips and effects with keyframes, split audio onto dedicated tracks, and export finished videos directly from your browser without uploading files to external servers.
 
 ## System Requirements
 
@@ -15,13 +15,13 @@ To ensure smooth playback and reliable video exports, your device should meet th
 
 ## Workspace Overview
 
-When you open Hyperion Editor, the workspace is organized into four main areas:
+When you open Hyperion Editor, the workspace is organized into five main areas:
 
 - **Top Header Bar**: Switch colour themes, toggle fullscreen mode, open **Project Settings** (gear icon), and click **Export Video** (download icon) when your edit is ready.
 - **Media Bin (Left Panel)**: Stores your imported video, audio, and image files. Click the **+** icon to add files, hover over an item to preview its duration, or click the trash icon on hover to remove it.
-- **Preview & Player Controls (Center)**: Displays your project at the active playhead position along with the current timecode, **Skip Back** (5 seconds), **Play / Pause**, and **Skip Forward** (5 seconds) buttons.
-- **Properties Panel (Right Panel)**: Displays details for the currently selected clip (type, start time, and duration) and provides sliders and color controls whenever a visual effect clip is selected.
-- **Timeline (Bottom Panel)**: Lets you arrange video, audio, and visual effect clips across multiple tracks, scrub through your project, split clips, undo or redo changes, and zoom in or out.
+- **Preview & Player Controls (Center)**: Displays your composited project at the active playhead position with interactive transform and rotation handles for selected video or image clips, along with the current timecode, **Skip Back** (5 seconds), **Play / Pause**, and **Skip Forward** (5 seconds) buttons.
+- **Properties Panel (Right Panel)**: Displays clip timing, **Video Audio** actions (**Split Audio** and **Mute / Unmute**), **Transform & Tween** controls (`Pos X`, `Pos Y`, `Width`, `Height`, `Opacity (%)`, `Rotation (°)`), **Audio Level**, **Visual Effects** sliders and color pickers, and per-property keyframe diamond toggles (`< ◆ > ×`) with easing selection.
+- **Timeline (Bottom Panel)**: Lets you arrange video, audio, and visual effect clips across multiple tracks, toggle **Magnetic Snapping**, scrub through your project, split clips, extract audio from video, drag keyframe diamonds, undo or redo changes, and zoom in or out.
 
 ## Importing Media
 

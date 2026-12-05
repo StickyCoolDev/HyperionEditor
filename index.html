@@ -21,6 +21,7 @@
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/dexie@latest/dist/dexie.js"></script>
     <script src="/db.js" defer></script>
+    <script src="/keyframes.js" defer></script>
     <script src="/vfx.js" defer></script>
     <script src="/main.js" defer></script>
     <script src="/export.js" defer></script>
@@ -152,6 +153,12 @@
             transition: background-color 0.2s, color 0.2s;
         }
 
+        @supports (corner-shape: squircle) {
+            .icon-btn {
+                corner-shape: squircle;
+            }
+        }
+
         .icon-btn:hover {
             background-color: var(--element-bg) !important;
         }
@@ -166,6 +173,7 @@
         #media-selector-modal > div,
         #delete-confirmation-modal > div,
         #track-context-menu,
+        #block-context-menu,
         #add-media-popup,
         #theme-dropdown-menu {
             background-color: var(--panel-bg) !important;
@@ -350,16 +358,16 @@
                 <!-- Tool icons (Hidden on mobile) -->
                 <div class="hidden md:flex items-center gap-1">
                     <div class="icon-btn active"><i data-lucide="mouse-pointer-2" class="w-4 h-4"></i></div>
-                    <button type="button" id="split-tool-btn" class="icon-btn cursor-pointer" title="Split Block at Playhead"><i data-lucide="scissors" class="w-4 h-4"></i></button>
-                    <div class="icon-btn"><i data-lucide="hand" class="w-4 h-4"></i></div>
-                    <div class="icon-btn"><i data-lucide="pen-tool" class="w-4 h-4"></i></div>
+                    <button type="button" id="split-tool-btn" class="icon-btn cursor-pointer" title="Split Block at Playhead (S)"><i data-lucide="scissors" class="w-4 h-4"></i></button>
+                    <button type="button" id="split-audio-btn" class="icon-btn cursor-pointer opacity-40" title="Split Audio from Selected Video (E)" disabled><i data-lucide="audio-lines" class="w-4 h-4"></i></button>
+                    <button type="button" id="snap-toggle-btn" class="icon-btn active cursor-pointer" title="Toggle Timeline Snapping (N)"><i data-lucide="magnet" class="w-4 h-4"></i></button>
                     
                     <div class="w-px h-5 bg-[#333333] mx-1"></div>
                 </div>
 
                 <!-- History (Visible on all devices) -->
-                <div class="icon-btn"><i data-lucide="undo" class="w-4 h-4"></i></div>
-                <div class="icon-btn"><i data-lucide="redo" class="w-4 h-4"></i></div>
+                <button type="button" id="undo-btn" class="icon-btn cursor-pointer" title="Undo (Ctrl+Z)"><i data-lucide="undo" class="w-4 h-4"></i></button>
+                <button type="button" id="redo-btn" class="icon-btn cursor-pointer" title="Redo (Ctrl+Y)"><i data-lucide="redo" class="w-4 h-4"></i></button>
 
                 <div class="w-px h-5 bg-[#333333] mx-1"></div>
 
@@ -416,6 +424,27 @@
         <button type="button" id="track-menu-delete" class="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#242424] hover:bg-[#1a1a1a] text-red-500 border border-[#333333] transition-colors text-left font-medium cursor-pointer">
             <i data-lucide="trash-2" class="w-3.5 h-3.5 text-red-500"></i>
             <span>Delete Track</span>
+        </button>
+    </div>
+
+    <!-- Clip Block Context Menu Popup -->
+    <div id="block-context-menu" class="hidden fixed z-50 bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-md p-1.5 flex flex-col min-w-[175px] text-xs text-[var(--text-main)] shadow-2xl select-none">
+        <button type="button" id="block-menu-split" class="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--element-bg)] text-[var(--text-main)] transition-colors text-left font-medium cursor-pointer">
+            <i data-lucide="scissors" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+            <span>Split at Playhead</span>
+        </button>
+        <button type="button" id="block-menu-split-audio" class="hidden flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--element-bg)] text-[var(--text-main)] transition-colors text-left font-medium cursor-pointer">
+            <i data-lucide="audio-lines" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Split Audio to Track</span>
+        </button>
+        <button type="button" id="block-menu-toggle-mute" class="hidden flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--element-bg)] text-[var(--text-main)] transition-colors text-left font-medium cursor-pointer">
+            <i data-lucide="volume-x" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+            <span id="block-menu-mute-label">Mute Video Audio</span>
+        </button>
+        <div class="h-px bg-[var(--border-color)] my-1"></div>
+        <button type="button" id="block-menu-delete" class="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--element-bg)] text-red-500 transition-colors text-left font-medium cursor-pointer">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5 text-red-500"></i>
+            <span>Delete Clip</span>
         </button>
     </div>
 
@@ -567,6 +596,10 @@
             
             isPlaying: false,
             lastFrameTime: 0,
+
+            snappingEnabled: true,
+            activeSnapX: null,
+            selectedKeyframe: null,
             
             blocks: [],
             undoStack: [],
@@ -587,36 +620,67 @@
             });
         }
 
+        function cloneBlocksForHistory(blocks) {
+            return blocks.map((b) => {
+                const copy = {};
+                for (const key of Object.keys(b)) {
+                    if (key === 'mediaElement' || key === 'fileObj') continue;
+                    copy[key] = b[key];
+                }
+                return JSON.parse(JSON.stringify(copy));
+            });
+        }
+
+        function restoreBlocksFromHistory(snapshot) {
+            const mediaCache = new Map();
+            for (const b of state.blocks) {
+                mediaCache.set(b.id, { mediaElement: b.mediaElement, fileObj: b.fileObj });
+                if (b.fileObj) {
+                    mediaCache.set('file:' + b.fileObj.name + ':' + b.type, { mediaElement: b.mediaElement, fileObj: b.fileObj });
+                }
+            }
+            state.blocks = snapshot.map((b) => {
+                const cached = mediaCache.get(b.id) || (b.name ? mediaCache.get('file:' + b.name + ':' + b.type) : null);
+                if (cached) {
+                    b.mediaElement = cached.mediaElement;
+                    b.fileObj = cached.fileObj;
+                    if (b.type === 'video' && b.mediaElement) {
+                        b.mediaElement.muted = Boolean(b.muted);
+                    }
+                }
+                return b;
+            });
+        }
+
         function saveHistoryState() {
-            // Push a deep copy of blocks to undo stack
-            state.undoStack.push(JSON.parse(JSON.stringify(state.blocks)));
-            // Limit undo stack size if needed (e.g., 50)
+            state.undoStack.push(cloneBlocksForHistory(state.blocks));
             if (state.undoStack.length > 50) {
                 state.undoStack.shift();
             }
-            // Clear redo stack on new action
             state.redoStack = [];
         }
 
         function performUndo() {
             if (state.undoStack.length > 0) {
-                // Save current state to redo stack
-                state.redoStack.push(JSON.parse(JSON.stringify(state.blocks)));
-                // Pop the last state and apply it
-                state.blocks = state.undoStack.pop();
+                state.redoStack.push(cloneBlocksForHistory(state.blocks));
+                const prev = state.undoStack.pop();
+                restoreBlocksFromHistory(prev);
                 state.targetBlock = null;
+                state.selectedKeyframe = null;
                 state.isDirty = true;
+                if (typeof updateToolbarActionStates === 'function') updateToolbarActionStates();
             }
         }
 
         function performRedo() {
             if (state.redoStack.length > 0) {
-                // Save current state to undo stack
-                state.undoStack.push(JSON.parse(JSON.stringify(state.blocks)));
-                // Pop the next state and apply it
-                state.blocks = state.redoStack.pop();
+                state.undoStack.push(cloneBlocksForHistory(state.blocks));
+                const next = state.redoStack.pop();
+                restoreBlocksFromHistory(next);
                 state.targetBlock = null;
+                state.selectedKeyframe = null;
                 state.isDirty = true;
+                if (typeof updateToolbarActionStates === 'function') updateToolbarActionStates();
             }
         }
 
@@ -772,6 +836,9 @@
         document.addEventListener('pointerdown', (e) => {
             if (!e.target.closest('#track-context-menu')) {
                 hideTrackContextMenu();
+            }
+            if (!e.target.closest('#block-context-menu')) {
+                if (typeof hideBlockContextMenu === 'function') hideBlockContextMenu();
             }
             if (!e.target.closest('#add-media-popup')) {
                 hideAddMediaPopup();
@@ -1031,125 +1098,754 @@
             previewResizeObserver.observe(previewWrapper);
         }
 
+        function updateToolbarActionStates() {
+            const splitAudioBtn = document.getElementById('split-audio-btn');
+            if (splitAudioBtn) {
+                const isVideo = Boolean(state.targetBlock && state.targetBlock.type === 'video');
+                splitAudioBtn.disabled = !isVideo;
+                splitAudioBtn.classList.toggle('opacity-40', !isVideo);
+            }
+            const snapBtn = document.getElementById('snap-toggle-btn');
+            if (snapBtn) {
+                snapBtn.classList.toggle('active', Boolean(state.snappingEnabled));
+            }
+        }
+
+        function ensureMediaTransformDefaults(block) {
+            if (!block || (block.type !== 'image' && block.type !== 'video')) return;
+            const projW = state.projectWidth || 1920;
+            const projH = state.projectHeight || 1080;
+            if (block.mediaW === undefined && block.mediaElement) {
+                const media = block.mediaElement;
+                const mw = block.type === 'video' ? media.videoWidth : media.naturalWidth;
+                const mh = block.type === 'video' ? media.videoHeight : media.naturalHeight;
+                if (mw && mh) {
+                    const canvasRatio = projW / projH;
+                    const mediaRatio = mw / mh;
+                    if (canvasRatio > mediaRatio) {
+                        block.mediaH = projH;
+                        block.mediaW = block.mediaH * mediaRatio;
+                    } else {
+                        block.mediaW = projW;
+                        block.mediaH = block.mediaW / mediaRatio;
+                    }
+                    block.mediaX = (projW - block.mediaW) / 2;
+                    block.mediaY = (projH - block.mediaH) / 2;
+                }
+            }
+            if (block.opacity === undefined) block.opacity = 1;
+            if (block.rotation === undefined) block.rotation = 0;
+            if (block.type === 'video' && block.volume === undefined) block.volume = 1;
+        }
+
+        function getBlockRelOffset(block) {
+            if (!block) return 0;
+            return Math.max(0, Math.min(block.w || 0, state.playheadX - (block.x || 0)));
+        }
+
+        function setOrKeyframeBlockProp(block, prop, value, isVfxParam = false, vfxField = null) {
+            if (!block) return;
+            const KE = window.KeyframeEngine;
+            const relOffset = getBlockRelOffset(block);
+            if (KE && KE.hasKeyframes(block, prop)) {
+                KE.setKeyframe(block, prop, relOffset, value);
+                state.selectedKeyframe = { blockId: block.id, prop, timeOffset: relOffset };
+            } else if (isVfxParam && block.vfxParams && vfxField) {
+                block.vfxParams[vfxField] = value;
+            } else {
+                block[prop] = value;
+            }
+            state.isDirty = true;
+        }
+
+        function getEvaluatedPropValue(block, prop, fallback) {
+            const KE = window.KeyframeEngine;
+            if (KE) {
+                return KE.evaluate(block, prop, state.playheadX, fallback);
+            }
+            return fallback;
+        }
+
+        function buildKeyframeControlsHtml(prop) {
+            return `
+                <div class="flex items-center gap-0.5 shrink-0" data-kf-group="${prop}">
+                    <button type="button" class="kf-prev-btn w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] cursor-pointer disabled:opacity-30 disabled:pointer-events-none" data-kf-prop="${prop}" title="Previous Keyframe">
+                        <i data-lucide="chevron-left" class="w-3 h-3 pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="kf-toggle-btn w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] cursor-pointer transition-colors" data-kf-prop="${prop}" title="Add / Remove Keyframe at Playhead">
+                        <svg viewBox="0 0 16 16" class="w-3 h-3 pointer-events-none kf-diamond-svg">
+                            <polygon points="8,2 14,8 8,14 2,8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                        </svg>
+                    </button>
+                    <button type="button" class="kf-next-btn w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] cursor-pointer disabled:opacity-30 disabled:pointer-events-none" data-kf-prop="${prop}" title="Next Keyframe">
+                        <i data-lucide="chevron-right" class="w-3 h-3 pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="kf-clear-btn hidden w-5 h-5 rounded flex items-center justify-center text-red-400 hover:bg-[var(--element-bg)] cursor-pointer" data-kf-prop="${prop}" title="Clear All Keyframes">
+                        <i data-lucide="x" class="w-3 h-3 pointer-events-none"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        function syncPropertiesPanelValues(block) {
+            if (!block) return;
+            const KE = window.KeyframeEngine;
+            const relOffset = getBlockRelOffset(block);
+
+            // Sync basic start/duration
+            const startEl = document.getElementById('prop-basic-start');
+            const durEl = document.getElementById('prop-basic-duration');
+            if (startEl) startEl.textContent = (block.x / 100).toFixed(2) + 's';
+            if (durEl) durEl.textContent = (block.w / 100).toFixed(2) + 's';
+
+            // Sync transform inputs
+            if (block.type === 'image' || block.type === 'video') {
+                ensureMediaTransformDefaults(block);
+                const xVal = Math.round(getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0));
+                const yVal = Math.round(getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0));
+                const wVal = Math.round(getEvaluatedPropValue(block, 'mediaW', block.mediaW ?? (state.projectWidth || 1920)));
+                const hVal = Math.round(getEvaluatedPropValue(block, 'mediaH', block.mediaH ?? (state.projectHeight || 1080)));
+                const opVal = Math.round(Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'opacity', block.opacity ?? 1))) * 100);
+                const rotVal = Math.round(getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0));
+
+                const setIfIdle = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (el && document.activeElement !== el) el.value = val;
+                };
+                setIfIdle('prop-media-x', xVal);
+                setIfIdle('prop-media-y', yVal);
+                setIfIdle('prop-media-w', wVal);
+                setIfIdle('prop-media-h', hVal);
+                setIfIdle('prop-media-opacity-range', opVal);
+                setIfIdle('prop-media-opacity-num', opVal);
+                setIfIdle('prop-media-rotation-range', Math.max(-180, Math.min(180, rotVal)));
+                setIfIdle('prop-media-rotation-num', rotVal);
+            }
+
+            // Sync audio volume
+            if (block.type === 'audio' || (block.type === 'video' && !block.muted)) {
+                const volPct = Math.round(Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'volume', block.volume ?? 1))) * 100);
+                const volRange = document.getElementById('prop-audio-volume-range');
+                const volNum = document.getElementById('prop-audio-volume-num');
+                if (volRange && document.activeElement !== volRange) volRange.value = volPct;
+                if (volNum && document.activeElement !== volNum) volNum.value = volPct;
+            }
+
+            // Sync VFX inputs
+            if (block.type === 'vfx' && block.vfxParams) {
+                const params = block.vfxParams;
+                if (params.type === 'tint') {
+                    const colStr = getEvaluatedPropValue(block, 'vfx_color', params.color || 'rgba(255,0,0,0.3)');
+                    const colInput = document.getElementById('prop-vfx-tint-color');
+                    const opInput = document.getElementById('prop-vfx-tint-opacity');
+                    if (colInput && document.activeElement !== colInput) colInput.value = rgbaToHex(colStr);
+                    if (opInput && document.activeElement !== opInput) opInput.value = getAlpha(colStr);
+                } else if (params.type === 'shake') {
+                    const val = Math.round(getEvaluatedPropValue(block, 'vfx_intensity', params.intensity ?? 15));
+                    const inp = document.getElementById('prop-vfx-shake');
+                    const lbl = document.getElementById('prop-vfx-val-display');
+                    if (inp && document.activeElement !== inp) inp.value = val;
+                    if (lbl) lbl.textContent = val;
+                } else if (params.type !== 'crt') {
+                    const val = +Number(getEvaluatedPropValue(block, 'vfx_amount', params.amount ?? 1)).toFixed(2);
+                    const inp = document.getElementById(`prop-vfx-${params.type}`);
+                    const lbl = document.getElementById('prop-vfx-val-display');
+                    if (inp && document.activeElement !== inp) inp.value = val;
+                    if (lbl) lbl.textContent = val;
+                }
+            }
+
+            // Update Keyframe button visual states
+            if (KE) {
+                document.querySelectorAll('[data-kf-group]').forEach((group) => {
+                    const prop = group.getAttribute('data-kf-group');
+                    const hasAny = KE.hasKeyframes(block, prop);
+                    const atCurrent = KE.getKeyframeAtOffset(block, prop, relOffset, KE.TOLERANCE);
+                    const { prev, next } = KE.getPrevNextOffsets(block, prop, relOffset);
+
+                    const prevBtn = group.querySelector('.kf-prev-btn');
+                    const toggleBtn = group.querySelector('.kf-toggle-btn');
+                    const nextBtn = group.querySelector('.kf-next-btn');
+                    const clearBtn = group.querySelector('.kf-clear-btn');
+
+                    if (prevBtn) prevBtn.disabled = prev === null;
+                    if (nextBtn) nextBtn.disabled = next === null;
+                    if (clearBtn) clearBtn.classList.toggle('hidden', !hasAny);
+
+                    if (toggleBtn) {
+                        const poly = toggleBtn.querySelector('polygon');
+                        if (atCurrent) {
+                            toggleBtn.style.color = '#f59e0b';
+                            if (poly) poly.setAttribute('fill', 'currentColor');
+                        } else if (hasAny) {
+                            toggleBtn.style.color = '#f59e0b';
+                            if (poly) poly.setAttribute('fill', 'none');
+                        } else {
+                            toggleBtn.style.color = '';
+                            if (poly) poly.setAttribute('fill', 'none');
+                        }
+                    }
+                });
+
+                // Sync active keyframe easing bar
+                const easingBar = document.getElementById('prop-keyframe-easing-bar');
+                const easingSelect = document.getElementById('prop-kf-easing-select');
+                const easingTime = document.getElementById('prop-kf-time-label');
+                const delKfBtn = document.getElementById('prop-kf-delete-btn');
+                if (easingBar && easingSelect) {
+                    let activeKf = null;
+                    let activeProp = null;
+                    const props = block.keyframes ? Object.keys(block.keyframes) : [];
+                    if (state.selectedKeyframe && state.selectedKeyframe.blockId === block.id) {
+                        if (state.selectedKeyframe.prop) {
+                            activeKf = KE.getKeyframeAtOffset(block, state.selectedKeyframe.prop, relOffset, KE.TOLERANCE);
+                            if (activeKf) activeProp = state.selectedKeyframe.prop;
+                        }
+                        if (!activeKf) {
+                            for (const p of props) {
+                                const hit = KE.getKeyframeAtOffset(block, p, state.selectedKeyframe.timeOffset, KE.TOLERANCE);
+                                if (hit) {
+                                    activeKf = hit;
+                                    activeProp = p;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (!activeKf) {
+                        for (const p of props) {
+                            const hit = KE.getKeyframeAtOffset(block, p, relOffset, KE.TOLERANCE);
+                            if (hit) {
+                                activeKf = hit;
+                                activeProp = p;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (activeKf && activeProp) {
+                        easingBar.classList.remove('hidden');
+                        if (document.activeElement !== easingSelect) {
+                            easingSelect.value = activeKf.easing || 'linear';
+                        }
+                        easingSelect.dataset.kfProp = activeProp;
+                        easingSelect.dataset.kfOffset = activeKf.timeOffset;
+                        if (easingTime) easingTime.textContent = `+${(activeKf.timeOffset / 100).toFixed(2)}s`;
+                        if (delKfBtn) delKfBtn.dataset.kfOffset = activeKf.timeOffset;
+                    } else {
+                        easingBar.classList.add('hidden');
+                    }
+                }
+            }
+        }
+
         function updatePropertiesPanel(block) {
             const panel = document.getElementById('properties-panel-content');
             if (!panel) return;
+            updateToolbarActionStates();
 
             if (!block) {
-                panel.innerHTML = '<div class="text-xs text-[#a3a3a3] text-center mt-4">Select a clip to view properties.</div>';
+                panel.innerHTML = '<div class="text-xs text-[var(--text-muted)] text-center mt-4">Select a clip to view properties.</div>';
                 return;
             }
 
-            let html = `<div class="text-sm font-semibold text-[#f5f5f5] mb-2 truncate">${block.name}</div>`;
+            ensureMediaTransformDefaults(block);
+
+            let html = `<div class="text-sm font-semibold text-[var(--text-main)] truncate">${block.name}</div>`;
             
             // Basic block info
             html += `
-                <div class="space-y-3 mb-6 pb-6 border-b border-[#333333]">
-                    <div class="flex justify-between items-center text-xs text-[#a3a3a3]">
-                        <span class="uppercase font-semibold tracking-wider">Type</span>
-                        <span class="font-mono text-[#f5f5f5]">${block.type}</span>
+                <div class="space-y-2.5 pb-4 border-b border-[var(--border-color)]">
+                    <div class="flex justify-between items-center text-xs text-[var(--text-muted)]">
+                        <span class="font-medium">Type</span>
+                        <span class="font-mono tabular-nums text-[var(--text-main)]">${block.type}</span>
                     </div>
-                    <div class="flex justify-between items-center text-xs text-[#a3a3a3]">
-                        <span class="uppercase font-semibold tracking-wider">Start</span>
-                        <span id="prop-basic-start" class="font-mono text-[#f5f5f5]">${(block.x / 100).toFixed(2)}s</span>
+                    <div class="flex justify-between items-center text-xs text-[var(--text-muted)]">
+                        <span class="font-medium">Start</span>
+                        <span id="prop-basic-start" class="font-mono tabular-nums text-[var(--text-main)]">${(block.x / 100).toFixed(2)}s</span>
                     </div>
-                    <div class="flex justify-between items-center text-xs text-[#a3a3a3]">
-                        <span class="uppercase font-semibold tracking-wider">Duration</span>
-                        <span id="prop-basic-duration" class="font-mono text-[#f5f5f5]">${(block.w / 100).toFixed(2)}s</span>
+                    <div class="flex justify-between items-center text-xs text-[var(--text-muted)]">
+                        <span class="font-medium">Duration</span>
+                        <span id="prop-basic-duration" class="font-mono tabular-nums text-[var(--text-main)]">${(block.w / 100).toFixed(2)}s</span>
                     </div>
                 </div>
             `;
 
-            // VFX specific properties
+            // Video Audio Actions (Mute / Split Audio to Track)
+            if (block.type === 'video') {
+                html += `
+                    <div class="space-y-2 pb-4 border-b border-[var(--border-color)]">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Video Audio</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="prop-split-audio-btn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap">
+                                <i data-lucide="audio-lines" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                <span>Split Audio</span>
+                            </button>
+                            <button type="button" id="prop-toggle-mute-btn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap">
+                                <i data-lucide="${block.muted ? 'volume-x' : 'volume-2'}" class="w-3.5 h-3.5 ${block.muted ? 'text-amber-400' : 'text-[var(--text-muted)]'}"></i>
+                                <span>${block.muted ? 'Unmute' : 'Mute'}</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Transform & Compositing for Image & Video
+            if (block.type === 'image' || block.type === 'video') {
+                const curX = Math.round(getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0));
+                const curY = Math.round(getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0));
+                const curW = Math.round(getEvaluatedPropValue(block, 'mediaW', block.mediaW ?? (state.projectWidth || 1920)));
+                const curH = Math.round(getEvaluatedPropValue(block, 'mediaH', block.mediaH ?? (state.projectHeight || 1080)));
+                const curOp = Math.round(Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'opacity', block.opacity ?? 1))) * 100);
+                const curRot = Math.round(getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0));
+
+                html += `
+                    <div class="space-y-3 pb-4 border-b border-[var(--border-color)]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Transform & Tween</span>
+                            <button type="button" id="prop-fit-canvas-btn" class="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)] underline cursor-pointer">Fit Canvas</button>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs text-[var(--text-muted)] w-14 shrink-0">Pos X</label>
+                                <input type="number" id="prop-media-x" value="${curX}" step="1" class="w-20 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                                ${buildKeyframeControlsHtml('mediaX')}
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs text-[var(--text-muted)] w-14 shrink-0">Pos Y</label>
+                                <input type="number" id="prop-media-y" value="${curY}" step="1" class="w-20 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                                ${buildKeyframeControlsHtml('mediaY')}
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs text-[var(--text-muted)] w-14 shrink-0">Width</label>
+                                <input type="number" id="prop-media-w" value="${curW}" min="10" step="1" class="w-20 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                                ${buildKeyframeControlsHtml('mediaW')}
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs text-[var(--text-muted)] w-14 shrink-0">Height</label>
+                                <input type="number" id="prop-media-h" value="${curH}" min="10" step="1" class="w-20 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                                ${buildKeyframeControlsHtml('mediaH')}
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5 pt-1">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs text-[var(--text-muted)]">Opacity (%)</label>
+                                ${buildKeyframeControlsHtml('opacity')}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="prop-media-opacity-range" min="0" max="100" step="1" value="${curOp}" class="flex-1 accent-emerald-500 cursor-pointer">
+                                <input type="number" id="prop-media-opacity-num" min="0" max="100" step="1" value="${curOp}" class="w-14 px-1.5 py-1 rounded text-xs font-mono tabular-nums border text-right">
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5 pt-1">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs text-[var(--text-muted)]">Rotation (°)</label>
+                                ${buildKeyframeControlsHtml('rotation')}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="prop-media-rotation-range" min="-180" max="180" step="1" value="${Math.max(-180, Math.min(180, curRot))}" class="flex-1 accent-emerald-500 cursor-pointer">
+                                <input type="number" id="prop-media-rotation-num" step="1" value="${curRot}" class="w-14 px-1.5 py-1 rounded text-xs font-mono tabular-nums border text-right">
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Audio Volume Level
+            if (block.type === 'audio' || (block.type === 'video' && !block.muted)) {
+                const curVol = Math.round(Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'volume', block.volume ?? 1))) * 100);
+                html += `
+                    <div class="space-y-2 pb-4 border-b border-[var(--border-color)]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Audio Level</span>
+                            ${buildKeyframeControlsHtml('volume')}
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="range" id="prop-audio-volume-range" min="0" max="100" step="1" value="${curVol}" class="flex-1 accent-emerald-500 cursor-pointer">
+                            <input type="number" id="prop-audio-volume-num" min="0" max="100" step="1" value="${curVol}" class="w-14 px-1.5 py-1 rounded text-xs font-mono tabular-nums border text-right">
+                        </div>
+                    </div>
+                `;
+            }
+
+            // VFX specific properties with keyframing
             if (block.type === 'vfx' && block.vfxParams) {
                 const params = block.vfxParams;
-                
                 if (params.type === 'tint') {
+                    const colVal = getEvaluatedPropValue(block, 'vfx_color', params.color || 'rgba(255,0,0,0.3)');
                     html += `
-                        <div class="space-y-3">
-                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3] block mb-1">Color Tint</label>
-                            <input type="color" id="prop-vfx-tint-color" value="${rgbaToHex(params.color || 'rgba(255,0,0,0.3)')}" class="w-full h-8 cursor-pointer rounded bg-[#1a1a1a] border border-[#333333]">
-                            
-                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3] block mt-4 mb-1">Opacity</label>
-                            <input type="range" id="prop-vfx-tint-opacity" min="0" max="1" step="0.05" value="${getAlpha(params.color || 'rgba(255,0,0,0.3)')}" class="w-full accent-emerald-500">
+                        <div class="space-y-3 pb-4 border-b border-[var(--border-color)]">
+                            <div class="flex items-center justify-between">
+                                <label class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Color Tint</label>
+                                ${buildKeyframeControlsHtml('vfx_color')}
+                            </div>
+                            <input type="color" id="prop-vfx-tint-color" value="${rgbaToHex(colVal)}" class="w-full h-8 cursor-pointer rounded border">
+                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] block mt-2">Tint Opacity</label>
+                            <input type="range" id="prop-vfx-tint-opacity" min="0" max="1" step="0.05" value="${getAlpha(colVal)}" class="w-full accent-emerald-500 cursor-pointer">
                         </div>
                     `;
                 } else if (params.type === 'blur') {
+                    const val = Math.round(getEvaluatedPropValue(block, 'vfx_amount', params.amount ?? 10));
                     html += `
-                        <div class="space-y-3">
-                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3] block mb-1">Blur Amount (px)</label>
-                            <input type="range" id="prop-vfx-blur" min="0" max="50" step="1" value="${params.amount || 10}" class="w-full accent-emerald-500">
+                        <div class="space-y-2 pb-4 border-b border-[var(--border-color)]">
+                            <div class="flex items-center justify-between">
+                                <label class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Blur (px)</label>
+                                ${buildKeyframeControlsHtml('vfx_amount')}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="prop-vfx-blur" min="0" max="50" step="1" value="${val}" class="flex-1 accent-emerald-500 cursor-pointer">
+                                <span id="prop-vfx-val-display" class="text-xs font-mono tabular-nums text-[var(--text-main)] w-8 text-right">${val}</span>
+                            </div>
                         </div>
                     `;
                 } else if (params.type === 'shake') {
+                    const val = Math.round(getEvaluatedPropValue(block, 'vfx_intensity', params.intensity ?? 15));
                     html += `
-                        <div class="space-y-3">
-                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3] block mb-1">Shake Intensity</label>
-                            <input type="range" id="prop-vfx-shake" min="0" max="100" step="1" value="${params.intensity || 15}" class="w-full accent-emerald-500">
+                        <div class="space-y-2 pb-4 border-b border-[var(--border-color)]">
+                            <div class="flex items-center justify-between">
+                                <label class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Shake Intensity</label>
+                                ${buildKeyframeControlsHtml('vfx_intensity')}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="prop-vfx-shake" min="0" max="100" step="1" value="${val}" class="flex-1 accent-emerald-500 cursor-pointer">
+                                <span id="prop-vfx-val-display" class="text-xs font-mono tabular-nums text-[var(--text-main)] w-8 text-right">${val}</span>
+                            </div>
                         </div>
                     `;
                 } else if (params.type === 'brightness' || params.type === 'contrast' || params.type === 'grayscale') {
-                    let label = params.type.charAt(0).toUpperCase() + params.type.slice(1);
+                    const label = params.type.charAt(0).toUpperCase() + params.type.slice(1);
+                    const maxVal = params.type === 'grayscale' ? 1 : 3;
+                    const val = +Number(getEvaluatedPropValue(block, 'vfx_amount', params.amount ?? 1)).toFixed(2);
                     html += `
-                        <div class="space-y-3">
-                            <label class="text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3] block mb-1">${label} Amount</label>
-                            <input type="range" id="prop-vfx-${params.type}" min="0" max="3" step="0.1" value="${params.amount || 1}" class="w-full accent-emerald-500">
+                        <div class="space-y-2 pb-4 border-b border-[var(--border-color)]">
+                            <div class="flex items-center justify-between">
+                                <label class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">${label}</label>
+                                ${buildKeyframeControlsHtml('vfx_amount')}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="prop-vfx-${params.type}" min="0" max="${maxVal}" step="0.05" value="${val}" class="flex-1 accent-emerald-500 cursor-pointer">
+                                <span id="prop-vfx-val-display" class="text-xs font-mono tabular-nums text-[var(--text-main)] w-9 text-right">${val}</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (params.type === 'crt') {
+                    html += `
+                        <div class="text-xs text-[var(--text-muted)] pb-4 border-b border-[var(--border-color)]">
+                            CRT Scanlines and subtle vignette apply across the full effect clip.
                         </div>
                     `;
                 }
             }
 
+            // Keyframe Easing Inspector Bar
+            const easingOpts = (window.KeyframeEngine ? window.KeyframeEngine.EASINGS : [{ id: 'linear', label: 'Linear' }])
+                .map((e) => `<option value="${e.id}">${e.label}</option>`).join('');
+            html += `
+                <div id="prop-keyframe-easing-bar" class="hidden space-y-2 pt-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-400">Active Keyframe</span>
+                        <span id="prop-kf-time-label" class="text-xs font-mono tabular-nums text-[var(--text-main)]">+0.00s</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="prop-kf-easing-select" class="flex-1 px-2 py-1.5 rounded text-xs border cursor-pointer">
+                            ${easingOpts}
+                        </select>
+                        <button type="button" id="prop-kf-delete-btn" class="px-2.5 py-1.5 rounded text-xs bg-[var(--element-bg)] hover:bg-[var(--element-hover)] text-red-400 border border-[var(--border-color)] cursor-pointer" title="Delete Keyframe at Playhead">Delete</button>
+                    </div>
+                </div>
+            `;
+
             panel.innerHTML = html;
+            if (window.lucide) window.lucide.createIcons();
 
-            // Add event listeners
-            if (block.type === 'vfx') {
-                let prePropChangeState = null;
-                const savePreState = () => {
-                    if (!prePropChangeState) prePropChangeState = JSON.parse(JSON.stringify(state.blocks));
-                };
-                const commitPropChange = () => {
-                    if (prePropChangeState && JSON.stringify(state.blocks) !== JSON.stringify(prePropChangeState)) {
-                        state.undoStack.push(prePropChangeState);
-                        if (state.undoStack.length > 50) state.undoStack.shift();
-                        state.redoStack = [];
-                    }
-                    prePropChangeState = null;
-                };
+            // Shared undo helper for property edits
+            let prePropChangeState = null;
+            const savePreState = () => {
+                if (!prePropChangeState) prePropChangeState = cloneBlocksForHistory(state.blocks);
+            };
+            const commitPropChange = () => {
+                if (prePropChangeState && JSON.stringify(cloneBlocksForHistory(state.blocks)) !== JSON.stringify(prePropChangeState)) {
+                    state.undoStack.push(prePropChangeState);
+                    if (state.undoStack.length > 50) state.undoStack.shift();
+                    state.redoStack = [];
+                }
+                prePropChangeState = null;
+            };
 
+            // Wire Video Audio actions
+            const propSplitAudioBtn = document.getElementById('prop-split-audio-btn');
+            if (propSplitAudioBtn) {
+                propSplitAudioBtn.addEventListener('click', () => {
+                    if (typeof splitAudioFromVideo === 'function') splitAudioFromVideo(block);
+                });
+            }
+            const propToggleMuteBtn = document.getElementById('prop-toggle-mute-btn');
+            if (propToggleMuteBtn) {
+                propToggleMuteBtn.addEventListener('click', () => {
+                    saveHistoryState();
+                    block.muted = !block.muted;
+                    if (block.mediaElement) block.mediaElement.muted = block.muted;
+                    state.isDirty = true;
+                    updatePropertiesPanel(block);
+                });
+            }
+
+            // Wire Transform inputs (Image & Video)
+            if (block.type === 'image' || block.type === 'video') {
+                const bindNumProp = (id, prop, minVal = -Infinity) => {
+                    const inp = document.getElementById(id);
+                    if (!inp) return;
+                    inp.addEventListener('focus', savePreState);
+                    inp.addEventListener('input', () => {
+                        const parsed = parseFloat(inp.value);
+                        if (isNaN(parsed)) return;
+                        setOrKeyframeBlockProp(block, prop, Math.max(minVal, parsed));
+                        syncPropertiesPanelValues(block);
+                    });
+                    inp.addEventListener('change', commitPropChange);
+                };
+                bindNumProp('prop-media-x', 'mediaX');
+                bindNumProp('prop-media-y', 'mediaY');
+                bindNumProp('prop-media-w', 'mediaW', 10);
+                bindNumProp('prop-media-h', 'mediaH', 10);
+
+                const opRange = document.getElementById('prop-media-opacity-range');
+                const opNum = document.getElementById('prop-media-opacity-num');
+                const applyOp = (pct) => {
+                    const val = Math.max(0, Math.min(1, pct / 100));
+                    setOrKeyframeBlockProp(block, 'opacity', val);
+                    syncPropertiesPanelValues(block);
+                };
+                if (opRange) {
+                    opRange.addEventListener('pointerdown', savePreState);
+                    opRange.addEventListener('input', () => applyOp(parseFloat(opRange.value) || 0));
+                    opRange.addEventListener('change', commitPropChange);
+                }
+                if (opNum) {
+                    opNum.addEventListener('focus', savePreState);
+                    opNum.addEventListener('input', () => {
+                        const v = parseFloat(opNum.value);
+                        if (!isNaN(v)) applyOp(v);
+                    });
+                    opNum.addEventListener('change', commitPropChange);
+                }
+
+                const rotRange = document.getElementById('prop-media-rotation-range');
+                const rotNum = document.getElementById('prop-media-rotation-num');
+                const applyRot = (deg) => {
+                    setOrKeyframeBlockProp(block, 'rotation', deg);
+                    syncPropertiesPanelValues(block);
+                };
+                if (rotRange) {
+                    rotRange.addEventListener('pointerdown', savePreState);
+                    rotRange.addEventListener('input', () => applyRot(parseFloat(rotRange.value) || 0));
+                    rotRange.addEventListener('change', commitPropChange);
+                }
+                if (rotNum) {
+                    rotNum.addEventListener('focus', savePreState);
+                    rotNum.addEventListener('input', () => {
+                        const v = parseFloat(rotNum.value);
+                        if (!isNaN(v)) applyRot(v);
+                    });
+                    rotNum.addEventListener('change', commitPropChange);
+                }
+
+                const fitBtn = document.getElementById('prop-fit-canvas-btn');
+                if (fitBtn) {
+                    fitBtn.addEventListener('click', () => {
+                        saveHistoryState();
+                        delete block.mediaW;
+                        delete block.mediaH;
+                        delete block.mediaX;
+                        delete block.mediaY;
+                        ensureMediaTransformDefaults(block);
+                        const KE = window.KeyframeEngine;
+                        const rel = getBlockRelOffset(block);
+                        if (KE) {
+                            if (KE.hasKeyframes(block, 'mediaX')) KE.setKeyframe(block, 'mediaX', rel, block.mediaX ?? 0);
+                            if (KE.hasKeyframes(block, 'mediaY')) KE.setKeyframe(block, 'mediaY', rel, block.mediaY ?? 0);
+                            if (KE.hasKeyframes(block, 'mediaW')) KE.setKeyframe(block, 'mediaW', rel, block.mediaW ?? (state.projectWidth || 1920));
+                            if (KE.hasKeyframes(block, 'mediaH')) KE.setKeyframe(block, 'mediaH', rel, block.mediaH ?? (state.projectHeight || 1080));
+                            if (KE.hasKeyframes(block, 'rotation')) KE.setKeyframe(block, 'rotation', rel, 0);
+                            else block.rotation = 0;
+                        } else {
+                            block.rotation = 0;
+                        }
+                        state.isDirty = true;
+                        syncPropertiesPanelValues(block);
+                    });
+                }
+            }
+
+            // Wire Audio Volume
+            if (block.type === 'audio' || (block.type === 'video' && !block.muted)) {
+                const volRange = document.getElementById('prop-audio-volume-range');
+                const volNum = document.getElementById('prop-audio-volume-num');
+                const applyVol = (pct) => {
+                    const val = Math.max(0, Math.min(1, pct / 100));
+                    setOrKeyframeBlockProp(block, 'volume', val);
+                    syncPropertiesPanelValues(block);
+                };
+                if (volRange) {
+                    volRange.addEventListener('pointerdown', savePreState);
+                    volRange.addEventListener('input', () => applyVol(parseFloat(volRange.value) || 0));
+                    volRange.addEventListener('change', commitPropChange);
+                }
+                if (volNum) {
+                    volNum.addEventListener('focus', savePreState);
+                    volNum.addEventListener('input', () => {
+                        const v = parseFloat(volNum.value);
+                        if (!isNaN(v)) applyVol(v);
+                    });
+                    volNum.addEventListener('change', commitPropChange);
+                }
+            }
+
+            // Wire VFX inputs
+            if (block.type === 'vfx' && block.vfxParams) {
                 if (block.vfxParams.type === 'tint') {
                     const colorInput = document.getElementById('prop-vfx-tint-color');
                     const opacityInput = document.getElementById('prop-vfx-tint-opacity');
                     if (colorInput && opacityInput) {
                         const updateColor = () => {
-                            const hex = colorInput.value;
-                            const alpha = opacityInput.value;
-                            block.vfxParams.color = hexToRgba(hex, alpha);
-                            state.isDirty = true;
+                            const rgba = hexToRgba(colorInput.value, opacityInput.value);
+                            setOrKeyframeBlockProp(block, 'vfx_color', rgba, true, 'color');
+                            syncPropertiesPanelValues(block);
                         };
                         colorInput.addEventListener('pointerdown', savePreState);
                         colorInput.addEventListener('input', updateColor);
                         colorInput.addEventListener('change', commitPropChange);
-
                         opacityInput.addEventListener('pointerdown', savePreState);
                         opacityInput.addEventListener('input', updateColor);
                         opacityInput.addEventListener('change', commitPropChange);
                     }
-                } else {
+                } else if (block.vfxParams.type !== 'crt') {
                     const rangeInput = document.getElementById(`prop-vfx-${block.vfxParams.type}`);
                     if (rangeInput) {
                         rangeInput.addEventListener('pointerdown', savePreState);
                         rangeInput.addEventListener('input', (e) => {
+                            const val = parseFloat(e.target.value);
                             if (block.vfxParams.type === 'shake') {
-                                block.vfxParams.intensity = parseFloat(e.target.value);
+                                setOrKeyframeBlockProp(block, 'vfx_intensity', val, true, 'intensity');
                             } else {
-                                block.vfxParams.amount = parseFloat(e.target.value);
+                                setOrKeyframeBlockProp(block, 'vfx_amount', val, true, 'amount');
                             }
-                            state.isDirty = true;
+                            syncPropertiesPanelValues(block);
                         });
                         rangeInput.addEventListener('change', commitPropChange);
                     }
                 }
             }
+
+            // Wire Keyframe Controls (< ◆ > ×)
+            const KE = window.KeyframeEngine;
+            if (KE) {
+                const getPropCurrentValue = (prop) => {
+                    switch (prop) {
+                        case 'mediaX': return getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0);
+                        case 'mediaY': return getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0);
+                        case 'mediaW': return getEvaluatedPropValue(block, 'mediaW', block.mediaW ?? (state.projectWidth || 1920));
+                        case 'mediaH': return getEvaluatedPropValue(block, 'mediaH', block.mediaH ?? (state.projectHeight || 1080));
+                        case 'opacity': return getEvaluatedPropValue(block, 'opacity', block.opacity ?? 1);
+                        case 'rotation': return getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0);
+                        case 'volume': return getEvaluatedPropValue(block, 'volume', block.volume ?? 1);
+                        case 'vfx_amount': return getEvaluatedPropValue(block, 'vfx_amount', block.vfxParams?.amount ?? 1);
+                        case 'vfx_intensity': return getEvaluatedPropValue(block, 'vfx_intensity', block.vfxParams?.intensity ?? 15);
+                        case 'vfx_color': return getEvaluatedPropValue(block, 'vfx_color', block.vfxParams?.color || 'rgba(255,0,0,0.3)');
+                        default: return 0;
+                    }
+                };
+
+                document.querySelectorAll('.kf-toggle-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const prop = btn.getAttribute('data-kf-prop');
+                        const rel = getBlockRelOffset(block);
+                        saveHistoryState();
+                        const existing = KE.getKeyframeAtOffset(block, prop, rel, KE.TOLERANCE);
+                        if (existing) {
+                            KE.removeKeyframe(block, prop, rel, KE.TOLERANCE);
+                            state.selectedKeyframe = null;
+                        } else {
+                            const val = getPropCurrentValue(prop);
+                            KE.setKeyframe(block, prop, rel, val, 'linear');
+                            state.selectedKeyframe = { blockId: block.id, prop, timeOffset: rel };
+                        }
+                        state.isDirty = true;
+                        syncPropertiesPanelValues(block);
+                    });
+                });
+
+                document.querySelectorAll('.kf-prev-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const prop = btn.getAttribute('data-kf-prop');
+                        const rel = getBlockRelOffset(block);
+                        const { prev } = KE.getPrevNextOffsets(block, prop, rel);
+                        if (prev !== null) {
+                            state.playheadX = block.x + prev;
+                            state.selectedKeyframe = { blockId: block.id, prop, timeOffset: prev };
+                            state.isDirty = true;
+                            syncPropertiesPanelValues(block);
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.kf-next-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const prop = btn.getAttribute('data-kf-prop');
+                        const rel = getBlockRelOffset(block);
+                        const { next } = KE.getPrevNextOffsets(block, prop, rel);
+                        if (next !== null) {
+                            state.playheadX = block.x + next;
+                            state.selectedKeyframe = { blockId: block.id, prop, timeOffset: next };
+                            state.isDirty = true;
+                            syncPropertiesPanelValues(block);
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.kf-clear-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const prop = btn.getAttribute('data-kf-prop');
+                        saveHistoryState();
+                        KE.clearPropertyKeyframes(block, prop);
+                        state.selectedKeyframe = null;
+                        state.isDirty = true;
+                        syncPropertiesPanelValues(block);
+                    });
+                });
+
+                const easingSelect = document.getElementById('prop-kf-easing-select');
+                if (easingSelect) {
+                    easingSelect.addEventListener('change', () => {
+                        const prop = easingSelect.dataset.kfProp;
+                        const offset = parseFloat(easingSelect.dataset.kfOffset);
+                        if (prop && !isNaN(offset)) {
+                            saveHistoryState();
+                            KE.setKeyframeEasing(block, prop, offset, easingSelect.value);
+                            state.isDirty = true;
+                        }
+                    });
+                }
+
+                const delKfBtn = document.getElementById('prop-kf-delete-btn');
+                if (delKfBtn) {
+                    delKfBtn.addEventListener('click', () => {
+                        const offset = parseFloat(delKfBtn.dataset.kfOffset);
+                        if (!isNaN(offset)) {
+                            saveHistoryState();
+                            KE.removeAllKeyframesAtOffset(block, offset, KE.TOLERANCE);
+                            state.selectedKeyframe = null;
+                            state.isDirty = true;
+                            syncPropertiesPanelValues(block);
+                        }
+                    });
+                }
+            }
+
+            syncPropertiesPanelValues(block);
         }
 
         // Helper color functions for tint
@@ -1175,6 +1871,34 @@
 
         let lastTargetBlock = null;
 
+        function drawSquircleRect(context, x, y, w, h, radius) {
+            const r = Math.min(radius, w / 2, h / 2);
+            const steps = 8;
+            context.beginPath();
+            context.moveTo(x + r, y);
+            context.lineTo(x + w - r, y);
+            for (let i = 1; i <= steps; i++) {
+                const t = (Math.PI / 2) * (1 - i / steps);
+                context.lineTo(x + w - r + r * Math.sqrt(Math.cos(t)), y + r - r * Math.sqrt(Math.sin(t)));
+            }
+            context.lineTo(x + w, y + h - r);
+            for (let i = 1; i <= steps; i++) {
+                const t = (Math.PI / 2) * (i / steps);
+                context.lineTo(x + w - r + r * Math.sqrt(Math.cos(t)), y + h - r + r * Math.sqrt(Math.sin(t)));
+            }
+            context.lineTo(x + r, y + h);
+            for (let i = 1; i <= steps; i++) {
+                const t = (Math.PI / 2) * (1 - i / steps);
+                context.lineTo(x + r - r * Math.sqrt(Math.cos(t)), y + h - r + r * Math.sqrt(Math.sin(t)));
+            }
+            context.lineTo(x, y + r);
+            for (let i = 1; i <= steps; i++) {
+                const t = (Math.PI / 2) * (i / steps);
+                context.lineTo(x + r - r * Math.sqrt(Math.cos(t)), y + r - r * Math.sqrt(Math.sin(t)));
+            }
+            context.closePath();
+        }
+
         // Core Drawing Loop (uses requestAnimationFrame)
         function draw(timestamp) {
             if (lastTargetBlock !== state.targetBlock) {
@@ -1182,12 +1906,10 @@
                 if (typeof updatePropertiesPanel === 'function') {
                     updatePropertiesPanel(state.targetBlock);
                 }
-            } else if (state.targetBlock) {
-                // Live update position/duration without re-rendering everything
-                const startEl = document.getElementById('prop-basic-start');
-                const durEl = document.getElementById('prop-basic-duration');
-                if (startEl) startEl.textContent = (state.targetBlock.x / 100).toFixed(2) + 's';
-                if (durEl) durEl.textContent = (state.targetBlock.w / 100).toFixed(2) + 's';
+            } else if (state.targetBlock && state.isDirty) {
+                if (typeof syncPropertiesPanelValues === 'function') {
+                    syncPropertiesPanelValues(state.targetBlock);
+                }
             }
 
             if (!state.lastFrameTime) state.lastFrameTime = timestamp;
@@ -1198,7 +1920,6 @@
                 // Advance playhead (100 pixels per second unzoomed)
                 state.playheadX += (deltaTime / 1000) * 100;
                 
-                // Automatically stop if we reach past all blocks (approx 60s for now, or calc max)
                 let maxBlockEnd = 0;
                 for (let block of state.blocks) {
                     if (block.x + block.w > maxBlockEnd) {
@@ -1229,23 +1950,22 @@
                 timeCurrentEl.textContent = `00:${pMins.toString().padStart(2, '0')}:${pSecs.toString().padStart(2, '0')}:${ms.toString().padStart(2, '0')}`;
             }
 
-            // Render Preview
+            // Render Preview (bottom-most video track up to top-most track)
             if (previewCanvas && previewCtx) {
                 updatePreviewBoxSize();
                 
                 previewCtx.fillStyle = state.canvasBg || '#000000';
                 previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
                 
-                // Find top-most block at playhead
-                let activeVideoImageBlock = null;
-                for (let trackIdx = 0; trackIdx < state.tracks.length; trackIdx++) {
+                const activeVisualBlocks = [];
+                for (let trackIdx = state.tracks.length - 1; trackIdx >= 0; trackIdx--) {
                     const track = state.tracks[trackIdx];
                     if (track.type !== 'video') continue;
-                    
-                    const block = state.blocks.find(b => b.track === trackIdx && state.playheadX >= b.x && state.playheadX <= b.x + b.w);
-                    if (block && (block.type === 'video' || block.type === 'image')) {
-                        activeVideoImageBlock = block;
-                        break;
+                    const matches = state.blocks.filter(
+                        (b) => b.track === trackIdx && (b.type === 'video' || b.type === 'image') && state.playheadX >= b.x && state.playheadX <= b.x + b.w
+                    );
+                    for (const b of matches) {
+                        activeVisualBlocks.push(b);
                     }
                 }
                 
@@ -1261,66 +1981,51 @@
                     window.VFXEngine.preApplyVFX(previewCtx, activeVfxBlocks, previewCanvas.width, previewCanvas.height, state.playheadX);
                 }
 
-                if (activeVideoImageBlock && activeVideoImageBlock.mediaElement) {
-                    const media = activeVideoImageBlock.mediaElement;
-                    const isVideo = activeVideoImageBlock.type === 'video';
-                    
-                    if (isVideo && !state.isPlaying) {
-                        const relativeTime = Math.max(0, ((state.playheadX - activeVideoImageBlock.x) + (activeVideoImageBlock.sourceOffset || 0)) / 100);
-                        if (Math.abs(media.currentTime - relativeTime) > 0.05) {
-                            media.currentTime = relativeTime;
-                        }
-                    }
+                let selectedGizmoTransform = null;
 
-                    let mediaWidth = isVideo ? media.videoWidth : media.naturalWidth;
-                    let mediaHeight = isVideo ? media.videoHeight : media.naturalHeight;
-                    
-                    if (mediaWidth && mediaHeight) {
-                        if (activeVideoImageBlock.mediaW === undefined) {
-                            const canvasRatio = previewCanvas.width / previewCanvas.height;
-                            const mediaRatio = mediaWidth / mediaHeight;
-                            
-                            if (canvasRatio > mediaRatio) {
-                                activeVideoImageBlock.mediaH = previewCanvas.height;
-                                activeVideoImageBlock.mediaW = activeVideoImageBlock.mediaH * mediaRatio;
-                            } else {
-                                activeVideoImageBlock.mediaW = previewCanvas.width;
-                                activeVideoImageBlock.mediaH = activeVideoImageBlock.mediaW / mediaRatio;
+                if (activeVisualBlocks.length > 0) {
+                    for (const block of activeVisualBlocks) {
+                        if (!block.mediaElement) continue;
+                        const media = block.mediaElement;
+                        const isVideo = block.type === 'video';
+
+                        if (isVideo && !state.isPlaying) {
+                            const relativeTime = Math.max(0, ((state.playheadX - block.x) + (block.sourceOffset || 0)) / 100);
+                            if (Math.abs(media.currentTime - relativeTime) > 0.05) {
+                                media.currentTime = relativeTime;
                             }
-                            
-                            activeVideoImageBlock.mediaX = (previewCanvas.width - activeVideoImageBlock.mediaW) / 2;
-                            activeVideoImageBlock.mediaY = (previewCanvas.height - activeVideoImageBlock.mediaH) / 2;
                         }
 
-                        const drawWidth = activeVideoImageBlock.mediaW;
-                        const drawHeight = activeVideoImageBlock.mediaH;
-                        const drawX = activeVideoImageBlock.mediaX;
-                        const drawY = activeVideoImageBlock.mediaY;
+                        ensureMediaTransformDefaults(block);
 
-                        try {
-                            previewCtx.drawImage(media, drawX, drawY, drawWidth, drawHeight);
-                            
-                            if (state.targetBlock === activeVideoImageBlock && activeVideoImageBlock.type === 'image') {
-                                // Draw transform box
-                                previewCtx.strokeStyle = '#3b82f6';
-                                previewCtx.lineWidth = Math.max(2, previewCanvas.width / 400); // Scale line width slightly
-                                previewCtx.strokeRect(drawX, drawY, drawWidth, drawHeight);
-                                
-                                const handleSize = Math.max(10, previewCanvas.width / 100);
-                                previewCtx.fillStyle = '#ffffff';
-                                
-                                // TL
-                                previewCtx.fillRect(drawX - handleSize/2, drawY - handleSize/2, handleSize, handleSize);
-                                // TR
-                                previewCtx.fillRect(drawX + drawWidth - handleSize/2, drawY - handleSize/2, handleSize, handleSize);
-                                // BL
-                                previewCtx.fillRect(drawX - handleSize/2, drawY + drawHeight - handleSize/2, handleSize, handleSize);
-                                // BR
-                                previewCtx.fillRect(drawX + drawWidth - handleSize/2, drawY + drawHeight - handleSize/2, handleSize, handleSize);
-                            }
-                        } catch(e) {}
+                        const mediaWidth = isVideo ? media.videoWidth : media.naturalWidth;
+                        const mediaHeight = isVideo ? media.videoHeight : media.naturalHeight;
+
+                        if (mediaWidth && mediaHeight && block.mediaW !== undefined) {
+                            const drawX = getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0);
+                            const drawY = getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0);
+                            const drawW = Math.max(1, getEvaluatedPropValue(block, 'mediaW', block.mediaW));
+                            const drawH = Math.max(1, getEvaluatedPropValue(block, 'mediaH', block.mediaH));
+                            const curOpacity = Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'opacity', block.opacity ?? 1)));
+                            const curRot = getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0);
+
+                            try {
+                                previewCtx.save();
+                                previewCtx.globalAlpha = curOpacity;
+                                const cx = drawX + drawW / 2;
+                                const cy = drawY + drawH / 2;
+                                previewCtx.translate(cx, cy);
+                                previewCtx.rotate((curRot * Math.PI) / 180);
+                                previewCtx.drawImage(media, -drawW / 2, -drawH / 2, drawW, drawH);
+                                previewCtx.restore();
+
+                                if (state.targetBlock === block) {
+                                    selectedGizmoTransform = { drawX, drawY, drawW, drawH, curRot };
+                                }
+                            } catch (e) {}
+                        }
                     }
-                } else if (!activeVideoImageBlock) {
+                } else {
                     previewCtx.fillStyle = '#666666';
                     previewCtx.font = `600 ${Math.max(12, Math.round(previewCanvas.height / 32))}px Satoshi, -apple-system, sans-serif`;
                     previewCtx.textAlign = 'center';
@@ -1333,14 +2038,63 @@
                 }
 
                 previewCtx.restore();
+
+                // Draw Interactive Transform & Rotation Gizmo over unfiltered preview
+                if (selectedGizmoTransform) {
+                    const { drawX, drawY, drawW, drawH, curRot } = selectedGizmoTransform;
+                    const cx = drawX + drawW / 2;
+                    const cy = drawY + drawH / 2;
+                    const handleSize = Math.max(12, previewCanvas.width / 90);
+                    const rotStemLen = Math.max(36, previewCanvas.height / 18);
+
+                    previewCtx.save();
+                    previewCtx.translate(cx, cy);
+                    previewCtx.rotate((curRot * Math.PI) / 180);
+
+                    previewCtx.strokeStyle = '#3b82f6';
+                    previewCtx.lineWidth = Math.max(2, previewCanvas.width / 420);
+                    previewCtx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+
+                    // Top rotation stem & knob
+                    previewCtx.beginPath();
+                    previewCtx.moveTo(0, -drawH / 2);
+                    previewCtx.lineTo(0, -drawH / 2 - rotStemLen);
+                    previewCtx.stroke();
+
+                    previewCtx.fillStyle = '#ffffff';
+                    previewCtx.beginPath();
+                    previewCtx.arc(0, -drawH / 2 - rotStemLen, handleSize * 0.6, 0, Math.PI * 2);
+                    previewCtx.fill();
+                    previewCtx.stroke();
+
+                    // Corner resize handles
+                    const corners = [
+                        [-drawW / 2, -drawH / 2],
+                        [drawW / 2, -drawH / 2],
+                        [-drawW / 2, drawH / 2],
+                        [drawW / 2, drawH / 2]
+                    ];
+                    for (const [hx, hy] of corners) {
+                        previewCtx.fillStyle = '#ffffff';
+                        previewCtx.fillRect(hx - handleSize / 2, hy - handleSize / 2, handleSize, handleSize);
+                        previewCtx.strokeRect(hx - handleSize / 2, hy - handleSize / 2, handleSize, handleSize);
+                    }
+                    previewCtx.restore();
+                }
                 
-                // Sync playback state for video/audio elements
+                // Sync playback state, mute, and keyframed volume for video/audio elements
                 for (let block of state.blocks) {
                     if (!block.mediaElement || block.type === 'image') continue;
 
-                    let shouldPlay = state.isPlaying && (
-                        (block.type === 'audio' && state.playheadX >= block.x && state.playheadX <= block.x + block.w) ||
-                        (block.type === 'video' && block === activeVideoImageBlock)
+                    if (block.type === 'video') {
+                        block.mediaElement.muted = Boolean(block.muted);
+                    }
+                    const evalVol = Math.max(0, Math.min(1, getEvaluatedPropValue(block, 'volume', block.volume ?? 1)));
+                    block.mediaElement.volume = evalVol;
+
+                    const isAtPlayhead = state.playheadX >= block.x && state.playheadX <= block.x + block.w;
+                    const shouldPlay = state.isPlaying && isAtPlayhead && (
+                        block.type === 'audio' || activeVisualBlocks.includes(block)
                     );
 
                     if (shouldPlay) {
@@ -1360,7 +2114,7 @@
             // Theme Colors for Canvas Rendering
             const tc = (typeof THEMES !== 'undefined' && typeof currentThemeId !== 'undefined' && THEMES[currentThemeId]) 
                 ? THEMES[currentThemeId] 
-                : { canvasBg: '#1a1a1a', rulerBg: '#242424', border: '#333333', textMuted: '#a3a3a3', playhead: '#f5f5f5', playheadText: '#1a1a1a', selectedBlockBorder: '#f5f5f5' };
+                : { canvasBg: '#1a1a1a', rulerBg: '#242424', border: '#333333', textMuted: '#a3a3a3', playhead: '#f5f5f5', playheadText: '#1a1a1a', selectedBlockBorder: '#f5f5f5', snapGuide: '#38bdf8' };
 
             // Background
             ctx.fillStyle = tc.canvasBg;
@@ -1447,16 +2201,64 @@
                 // Resize Handles (if selected)
                 if (block === state.targetBlock) {
                     ctx.fillStyle = tc.selectedBlockBorder;
-                    ctx.fillRect(renderX, y, 4, h); // Left handle
-                    ctx.fillRect(renderX + renderW - 4, y, 4, h); // Right handle
+                    ctx.fillRect(renderX, y, 4, h);
+                    ctx.fillRect(renderX + renderW - 4, y, 4, h);
                 }
                 
-                // Label (Mockup wave/thumbnail)
-                if (renderW > 30) {
-                    ctx.fillStyle = tc.textMuted;
-                    ctx.font = 'bold 10px Satoshi, sans-serif';
-                    ctx.fillText(block.type.toUpperCase(), renderX + 8, y + 8);
+                // Clip Label
+                if (renderW > 32) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(renderX + 6, y + 2, Math.max(0, renderW - 12), h - 4);
+                    ctx.clip();
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.font = '600 10px Satoshi, sans-serif';
+                    const badgePrefix = block.type === 'video' && block.muted ? '[MUTED] ' : '';
+                    ctx.fillText(badgePrefix + (block.name || block.type.toUpperCase()), renderX + 8, y + 7);
+                    ctx.restore();
                 }
+
+                // Draw Keyframe Diamonds along bottom band of block
+                if (window.KeyframeEngine) {
+                    const kfOffsets = window.KeyframeEngine.getAllUniqueOffsets(block);
+                    if (kfOffsets.length > 0) {
+                        const ky = y + h - 10;
+                        const dr = 4.5;
+                        for (const offset of kfOffsets) {
+                            const kx = (block.x + offset) * state.zoom;
+                            const isFocused = (state.selectedKeyframe && state.selectedKeyframe.blockId === block.id && Math.abs(state.selectedKeyframe.timeOffset - offset) <= 1.5)
+                                || Math.abs(state.playheadX - (block.x + offset)) <= 2.5;
+
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.moveTo(kx, ky - dr);
+                            ctx.lineTo(kx + dr, ky);
+                            ctx.lineTo(kx, ky + dr);
+                            ctx.lineTo(kx - dr, ky);
+                            ctx.closePath();
+                            ctx.fillStyle = isFocused ? '#f59e0b' : '#fef3c7';
+                            ctx.fill();
+                            ctx.strokeStyle = '#111827';
+                            ctx.lineWidth = 1.25;
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+
+            // Draw Snap Guide Line if active during drag
+            if (state.dragging && state.activeSnapX !== null) {
+                const snapRenderX = state.activeSnapX * state.zoom;
+                ctx.save();
+                ctx.strokeStyle = tc.snapGuide || '#38bdf8';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(snapRenderX, 0);
+                ctx.lineTo(snapRenderX, state.height);
+                ctx.stroke();
+                ctx.restore();
             }
 
             // Draw Playhead
@@ -1475,7 +2277,10 @@
             const timeBadgeStr = `00:${pMins.toString().padStart(2, '0')}:${pSecs.toString().padStart(2, '0')}`;
 
             ctx.fillStyle = tc.playhead;
-            if (ctx.roundRect) {
+            if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('corner-shape', 'squircle')) {
+                drawSquircleRect(ctx, renderPlayheadX - 28, 2, 56, 16, 3);
+                ctx.fill();
+            } else if (ctx.roundRect) {
                 ctx.beginPath();
                 ctx.roundRect(renderPlayheadX - 28, 2, 56, 16, 3);
                 ctx.fill();
@@ -1497,7 +2302,7 @@
             ctx.lineTo(renderPlayheadX, 26);
             ctx.fill();
 
-            ctx.textAlign = 'left'; // Reset
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
 
             ctx.restore();
@@ -1537,10 +2342,21 @@
         function confirmDeleteBlock() {
             if (pendingDeleteBlock) {
                 saveHistoryState();
+                if (pendingDeleteBlock.mediaElement && typeof pendingDeleteBlock.mediaElement.pause === 'function') {
+                    pendingDeleteBlock.mediaElement.pause();
+                }
+                if (state.selectedKeyframe && state.selectedKeyframe.blockId === pendingDeleteBlock.id) {
+                    state.selectedKeyframe = null;
+                }
                 state.blocks = state.blocks.filter(b => b !== pendingDeleteBlock);
-                if (state.targetBlock === pendingDeleteBlock) state.targetBlock = null;
+                if (state.targetBlock === pendingDeleteBlock) {
+                    state.targetBlock = null;
+                    updatePropertiesPanel();
+                }
                 state.isDirty = true;
                 pendingDeleteBlock = null;
+                updateToolbarActionStates();
+                if (typeof saveProjectToDB === 'function') saveProjectToDB();
             }
             const modal = document.getElementById('delete-confirmation-modal');
             if (modal) modal.classList.add('hidden');
@@ -1754,12 +2570,18 @@
                 type: fileType === 'audio' ? 'audio' : (fileType === 'image' ? 'image' : 'video'),
                 mediaElement: mediaElement,
                 duration: duration,
-                fileObj: file
+                fileObj: file,
+                opacity: 1,
+                rotation: 0,
+                volume: 1,
+                muted: false,
+                keyframes: {}
             };
 
             saveHistoryState();
             state.blocks.push(newBlock);
             state.targetBlock = newBlock;
+            state.selectedKeyframe = null;
             state.isDirty = true;
         }
 
@@ -1830,9 +2652,102 @@
             }
         }
 
+        // --- Snapping & Block Context Menu Helpers ---
+        function getSnapCandidates(excludeBlock) {
+            const targets = [state.playheadX];
+            for (const b of state.blocks) {
+                if (b === excludeBlock) continue;
+                targets.push(b.x);
+                targets.push(b.x + b.w);
+            }
+            return targets;
+        }
+
+        function findNearestSnap(value, targets) {
+            const threshold = 10 / state.zoom;
+            let bestTarget = null;
+            let bestDist = threshold;
+            for (const t of targets) {
+                const dist = Math.abs(value - t);
+                if (dist <= bestDist) {
+                    bestDist = dist;
+                    bestTarget = t;
+                }
+            }
+            return bestTarget;
+        }
+
+        function findMoveSnap(rawX, width, excludeBlock) {
+            const targets = getSnapCandidates(excludeBlock);
+            const threshold = 10 / state.zoom;
+            let bestDelta = 0;
+            let bestDist = threshold;
+            let bestTarget = null;
+
+            for (const t of targets) {
+                const distStart = Math.abs(rawX - t);
+                if (distStart <= bestDist) {
+                    bestDist = distStart;
+                    bestDelta = t - rawX;
+                    bestTarget = t;
+                }
+                const distEnd = Math.abs((rawX + width) - t);
+                if (distEnd <= bestDist) {
+                    bestDist = distEnd;
+                    bestDelta = t - (rawX + width);
+                    bestTarget = t;
+                }
+            }
+
+            if (bestTarget !== null) {
+                return { x: Math.max(0, rawX + bestDelta), snapX: bestTarget };
+            }
+            return { x: Math.max(0, rawX), snapX: null };
+        }
+
+        let currentContextBlock = null;
+        function showBlockContextMenu(clientX, clientY, block) {
+            hideTrackContextMenu();
+            hideAddMediaPopup();
+            currentContextBlock = block;
+            const menu = document.getElementById('block-context-menu');
+            if (!menu) return;
+
+            const splitAudioOpt = document.getElementById('block-menu-split-audio');
+            const muteOpt = document.getElementById('block-menu-toggle-mute');
+            const muteLabel = document.getElementById('block-menu-mute-label');
+            const splitOpt = document.getElementById('block-menu-split');
+
+            const isVideo = block.type === 'video';
+            if (splitAudioOpt) splitAudioOpt.classList.toggle('hidden', !isVideo);
+            if (muteOpt) muteOpt.classList.toggle('hidden', !isVideo);
+            if (muteLabel) muteLabel.textContent = block.muted ? 'Unmute Video Audio' : 'Mute Video Audio';
+            if (splitOpt) {
+                const canSplit = state.playheadX > block.x && state.playheadX < block.x + block.w;
+                splitOpt.disabled = !canSplit;
+                splitOpt.classList.toggle('opacity-40', !canSplit);
+            }
+
+            const menuWidth = 185;
+            const menuHeight = isVideo ? 150 : 90;
+            const left = Math.min(window.innerWidth - menuWidth - 10, Math.max(10, clientX));
+            const top = Math.min(window.innerHeight - menuHeight - 10, Math.max(10, clientY));
+            menu.style.left = `${left}px`;
+            menu.style.top = `${top}px`;
+            menu.classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function hideBlockContextMenu() {
+            const menu = document.getElementById('block-context-menu');
+            if (menu) menu.classList.add('hidden');
+            currentContextBlock = null;
+        }
+
         // Pointer Events (Handles both Mouse and Touch effortlessly)
         canvas.addEventListener('pointerdown', (e) => {
             hideAddMediaPopup();
+            hideBlockContextMenu();
 
             if (state.isPlaying) {
                 state.isPlaying = false;
@@ -1840,7 +2755,6 @@
             }
 
             const rect = canvas.getBoundingClientRect();
-            // Get coordinates relative to the canvas coordinate system
             const rawX = e.clientX - rect.left;
             const canvasX = rawX - state.offsetX + state.scrollX;
             const baseX = canvasX / state.zoom;
@@ -1853,7 +2767,6 @@
             }
 
             if (targetTrackIdx >= 0 && targetTrackIdx < state.tracks.length) {
-                // Check if baseX overlaps with any existing block on targetTrackIdx
                 const isOverlapping = state.blocks.some(block => {
                     if (block.track !== targetTrackIdx) return false;
                     const renderX = block.x * state.zoom;
@@ -1870,7 +2783,6 @@
                     }, 300);
                 }
             } else if (e.button === 0 && y >= state.rulerHeight) {
-                // If there are no tracks, or clicking below tracks, allow holding to show track context menu
                 emptySpaceHoldStartX = e.clientX;
                 emptySpaceHoldStartY = e.clientY;
                 if (emptySpaceHoldTimer) clearTimeout(emptySpaceHoldTimer);
@@ -1899,13 +2811,34 @@
                     const renderW = block.w * state.zoom;
 
                     if (canvasX >= renderX - 5 && canvasX <= renderX + renderW + 5) {
-                        dragOldState = JSON.parse(JSON.stringify(state.blocks));
+                        dragOldState = cloneBlocksForHistory(state.blocks);
                         state.targetBlock = block;
                         state.dragging = true;
                         state.startX = baseX;
                         state.initialBlockX = block.x;
                         state.initialBlockW = block.w;
                         state.initialSourceOffset = block.sourceOffset || 0;
+                        state.initialKeyframes = block.keyframes ? JSON.parse(JSON.stringify(block.keyframes)) : null;
+
+                        // Check keyframe diamond hit first
+                        if (window.KeyframeEngine && e.button === 0) {
+                            const kfOffsets = window.KeyframeEngine.getAllUniqueOffsets(block);
+                            const ky = by + 4 + (state.trackHeight - 8) - 10;
+                            for (const offset of kfOffsets) {
+                                const kx = (block.x + offset) * state.zoom;
+                                if (Math.abs(canvasX - kx) <= 9 && Math.abs(y - ky) <= 9) {
+                                    state.action = 'drag-keyframe';
+                                    state.dragKeyframeOffset = offset;
+                                    state.selectedKeyframe = { blockId: block.id, timeOffset: offset };
+                                    state.playheadX = block.x + offset;
+                                    canvas.style.cursor = 'ew-resize';
+                                    state.isDirty = true;
+                                    canvas.setPointerCapture(e.pointerId);
+                                    return;
+                                }
+                            }
+                        }
+                        state.selectedKeyframe = null;
                         
                         // Check if hitting resize handles (left or right 10px)
                         if (canvasX < renderX + 10) {
@@ -1926,6 +2859,7 @@
                                 promptDeleteBlock(block);
                                 state.dragging = false;
                                 state.action = null;
+                                state.activeSnapX = null;
                                 canvas.style.cursor = "default";
                                 canvas.releasePointerCapture(e.pointerId);
                             }, 500);
@@ -1940,6 +2874,7 @@
 
             // Clicked empty space
             state.targetBlock = null;
+            state.selectedKeyframe = null;
             state.isDirty = true;
         });
 
@@ -1963,22 +2898,30 @@
             const rawX = e.clientX - rect.left;
             const canvasX = rawX - state.offsetX + state.scrollX;
             const baseX = canvasX / state.zoom;
+            const y = e.clientY - rect.top;
 
             // Handle hover cursors
             if (!state.dragging) {
                 let cursor = 'default';
-                const y = e.clientY - rect.top;
-                
                 if (y < state.rulerHeight && rawX > state.offsetX) {
-                    cursor = 'pointer'; // Scrubber pointer
+                    cursor = 'pointer';
                 } else if (rawX > state.offsetX) {
-                    for (let block of state.blocks) {
+                    for (let i = state.blocks.length - 1; i >= 0; i--) {
+                        const block = state.blocks[i];
                         const by = state.rulerHeight + (block.track * state.trackHeight);
                         if (y >= by && y <= by + state.trackHeight) {
                             const renderX = block.x * state.zoom;
                             const renderW = block.w * state.zoom;
                             if (canvasX >= renderX - 5 && canvasX <= renderX + renderW + 5) {
-                                if (block.type === 'image' && (canvasX < renderX + 10 || canvasX > renderX + renderW - 10)) {
+                                if (window.KeyframeEngine) {
+                                    const kfOffsets = window.KeyframeEngine.getAllUniqueOffsets(block);
+                                    const ky = by + 4 + (state.trackHeight - 8) - 10;
+                                    if (kfOffsets.some((o) => Math.abs(canvasX - (block.x + o) * state.zoom) <= 9 && Math.abs(y - ky) <= 9)) {
+                                        cursor = 'pointer';
+                                        break;
+                                    }
+                                }
+                                if (canvasX < renderX + 10 || canvasX > renderX + renderW - 10) {
                                     cursor = 'ew-resize';
                                 } else {
                                     cursor = 'grab';
@@ -1992,20 +2935,78 @@
                 return;
             }
 
+            state.activeSnapX = null;
+
             if (state.action === 'scrub') {
                 state.playheadX = Math.max(0, baseX);
+            } else if (state.action === 'drag-keyframe' && state.targetBlock && window.KeyframeEngine) {
+                const block = state.targetBlock;
+                let newGlobalX = Math.max(block.x, Math.min(block.x + block.w, baseX));
+                if (state.snappingEnabled && !e.altKey) {
+                    const snapHit = findNearestSnap(newGlobalX, [state.playheadX]);
+                    if (snapHit !== null) {
+                        newGlobalX = Math.max(block.x, Math.min(block.x + block.w, snapHit));
+                        state.activeSnapX = snapHit;
+                    }
+                }
+                const newOffset = newGlobalX - block.x;
+                window.KeyframeEngine.moveKeyframesAtOffset(block, state.dragKeyframeOffset, newOffset);
+                state.dragKeyframeOffset = newOffset;
+                state.selectedKeyframe = { blockId: block.id, timeOffset: newOffset };
+                state.playheadX = block.x + newOffset;
             } else if (state.targetBlock) {
+                const block = state.targetBlock;
                 const dx = baseX - state.startX;
+                const useSnap = state.snappingEnabled && !e.altKey;
+
                 if (state.action === 'move') {
-                    state.targetBlock.x = Math.max(0, state.initialBlockX + dx);
+                    const rawNewX = Math.max(0, state.initialBlockX + dx);
+                    if (useSnap) {
+                        const snapRes = findMoveSnap(rawNewX, block.w, block);
+                        block.x = snapRes.x;
+                        state.activeSnapX = snapRes.snapX;
+                    } else {
+                        block.x = rawNewX;
+                    }
+
+                    // Allow moving across compatible track types (video<->video, audio<->audio, vfx<->vfx)
+                    if (y >= state.rulerHeight) {
+                        const hoverTrackIdx = Math.floor((y - state.rulerHeight) / state.trackHeight);
+                        const hoverTrack = state.tracks[hoverTrackIdx];
+                        const currentTrack = state.tracks[block.track];
+                        if (hoverTrack && currentTrack && hoverTrack.type === currentTrack.type) {
+                            block.track = hoverTrackIdx;
+                        }
+                    }
                 } else if (state.action === 'resize-right') {
-                    state.targetBlock.w = Math.max(10 / state.zoom, state.initialBlockW + dx);
+                    const minW = 10 / state.zoom;
+                    let newW = Math.max(minW, state.initialBlockW + dx);
+                    if (useSnap) {
+                        const snapEnd = findNearestSnap(block.x + newW, getSnapCandidates(block));
+                        if (snapEnd !== null && snapEnd - block.x >= minW) {
+                            newW = snapEnd - block.x;
+                            state.activeSnapX = snapEnd;
+                        }
+                    }
+                    block.w = newW;
                 } else if (state.action === 'resize-left') {
-                    const newX = Math.max(0, Math.min(state.initialBlockX + dx, state.initialBlockX + state.initialBlockW - (10 / state.zoom)));
+                    const minW = 10 / state.zoom;
+                    const maxNewX = state.initialBlockX + state.initialBlockW - minW;
+                    let newX = Math.max(0, Math.min(state.initialBlockX + dx, maxNewX));
+                    if (useSnap) {
+                        const snapStart = findNearestSnap(newX, getSnapCandidates(block));
+                        if (snapStart !== null && snapStart >= 0 && snapStart <= maxNewX) {
+                            newX = snapStart;
+                            state.activeSnapX = snapStart;
+                        }
+                    }
                     const widthDiff = state.initialBlockX - newX;
-                    state.targetBlock.x = newX;
-                    state.targetBlock.w = state.initialBlockW + widthDiff;
-                    state.targetBlock.sourceOffset = state.initialSourceOffset - widthDiff;
+                    block.x = newX;
+                    block.w = state.initialBlockW + widthDiff;
+                    block.sourceOffset = state.initialSourceOffset - widthDiff;
+                    if (window.KeyframeEngine && state.initialKeyframes) {
+                        window.KeyframeEngine.adjustKeyframesForLeftTrim(block, state.initialKeyframes, widthDiff);
+                    }
                 }
             }
             state.isDirty = true;
@@ -2021,8 +3022,8 @@
                 canvasHoldTimer = null;
             }
             
-            if (dragOldState && state.dragging && (state.action === 'move' || state.action === 'resize-left' || state.action === 'resize-right')) {
-                if (JSON.stringify(state.blocks) !== JSON.stringify(dragOldState)) {
+            if (dragOldState && state.dragging && (state.action === 'move' || state.action === 'resize-left' || state.action === 'resize-right' || state.action === 'drag-keyframe')) {
+                if (JSON.stringify(cloneBlocksForHistory(state.blocks)) !== JSON.stringify(dragOldState)) {
                     state.undoStack.push(dragOldState);
                     if (state.undoStack.length > 50) state.undoStack.shift();
                     state.redoStack = [];
@@ -2032,8 +3033,12 @@
 
             state.dragging = false;
             state.action = null;
+            state.activeSnapX = null;
+            state.initialKeyframes = null;
             canvas.style.cursor = 'default';
-            canvas.releasePointerCapture(e.pointerId);
+            if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+                canvas.releasePointerCapture(e.pointerId);
+            }
             state.isDirty = true;
         });
 
@@ -2061,7 +3066,6 @@
             const rawY = e.clientY - rect.top;
 
             if (rawY >= state.rulerHeight) {
-                // Check if hit a block
                 for (let i = state.blocks.length - 1; i >= 0; i--) {
                     const block = state.blocks[i];
                     const by = state.rulerHeight + (block.track * state.trackHeight);
@@ -2069,8 +3073,10 @@
                         const renderX = block.x * state.zoom;
                         const renderW = block.w * state.zoom;
                         if (canvasX >= renderX && canvasX <= renderX + renderW) {
-                            promptDeleteBlock(block);
-                            return; // Deleted block, don't show track menu
+                            state.targetBlock = block;
+                            state.isDirty = true;
+                            showBlockContextMenu(e.clientX, e.clientY, block);
+                            return;
                         }
                     }
                 }
@@ -2080,7 +3086,6 @@
                 if (state.tracks.length === 0 || (trackIdx >= 0 && trackIdx < state.tracks.length)) {
                     showTrackContextMenu(e.clientX, e.clientY, trackIdx);
                 } else {
-                    // Clicking below all tracks
                     showTrackContextMenu(e.clientX, e.clientY, state.tracks.length);
                 }
             }
@@ -2096,59 +3101,216 @@
             state.isDirty = true;
         }
 
+        function splitBlockAtPlayhead(explicitBlock = null) {
+            let blockToSplit = explicitBlock || state.targetBlock;
+            if (!blockToSplit) {
+                const hitBlocks = state.blocks.filter(b => state.playheadX > b.x && state.playheadX < b.x + b.w);
+                if (hitBlocks.length > 0) {
+                    blockToSplit = hitBlocks[hitBlocks.length - 1];
+                }
+            }
+            if (!blockToSplit) return;
+            if (state.playheadX <= blockToSplit.x || state.playheadX >= blockToSplit.x + blockToSplit.w) return;
+
+            saveHistoryState();
+            const splitPoint = state.playheadX - blockToSplit.x;
+            const originalW = blockToSplit.w;
+
+            // Right piece clone before shortening left
+            const newBlock = { ...blockToSplit };
+            newBlock.id = 'b-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+            newBlock.x = state.playheadX;
+            newBlock.w = originalW - splitPoint;
+            newBlock.sourceOffset = (blockToSplit.sourceOffset || 0) + splitPoint;
+
+            if (newBlock.vfxParams) {
+                newBlock.vfxParams = JSON.parse(JSON.stringify(newBlock.vfxParams));
+            }
+
+            if ((newBlock.type === 'video' || newBlock.type === 'audio') && newBlock.fileObj) {
+                const el = document.createElement(newBlock.type);
+                el.src = URL.createObjectURL(newBlock.fileObj);
+                el.muted = Boolean(newBlock.muted);
+                el.load();
+                newBlock.mediaElement = el;
+            }
+
+            // Partition & interpolate keyframes cleanly across cut
+            if (window.KeyframeEngine) {
+                window.KeyframeEngine.splitKeyframes(blockToSplit, newBlock, splitPoint);
+            }
+
+            blockToSplit.w = splitPoint;
+            state.blocks.push(newBlock);
+            state.targetBlock = newBlock;
+            state.selectedKeyframe = null;
+            state.isDirty = true;
+            updatePropertiesPanel(newBlock);
+        }
+
+        function splitAudioFromVideo(videoBlock) {
+            if (!videoBlock || videoBlock.type !== 'video') return;
+            saveHistoryState();
+
+            videoBlock.muted = true;
+            if (videoBlock.mediaElement) {
+                videoBlock.mediaElement.muted = true;
+            }
+
+            // Find an existing audio track without overlap in [x, x + w]
+            const vStart = videoBlock.x;
+            const vEnd = videoBlock.x + videoBlock.w;
+            let targetAudioTrackIdx = -1;
+            for (let i = 0; i < state.tracks.length; i++) {
+                if (state.tracks[i].type !== 'audio') continue;
+                const overlaps = state.blocks.some((b) => {
+                    if (b.track !== i) return false;
+                    return b.x < vEnd && (b.x + b.w) > vStart;
+                });
+                if (!overlaps) {
+                    targetAudioTrackIdx = i;
+                    break;
+                }
+            }
+
+            if (targetAudioTrackIdx === -1) {
+                state.tracks.push({
+                    id: 'track-' + Date.now(),
+                    type: 'audio',
+                    name: ''
+                });
+                updateTrackNames();
+                renderTrackHeaders();
+                targetAudioTrackIdx = state.tracks.length - 1;
+            }
+
+            let audioElement = null;
+            if (videoBlock.fileObj) {
+                audioElement = document.createElement('audio');
+                audioElement.src = URL.createObjectURL(videoBlock.fileObj);
+                audioElement.load();
+            }
+
+            const audioKfs = {};
+            if (videoBlock.keyframes && Array.isArray(videoBlock.keyframes.volume)) {
+                audioKfs.volume = JSON.parse(JSON.stringify(videoBlock.keyframes.volume));
+                delete videoBlock.keyframes.volume;
+            }
+
+            const audioBlock = {
+                id: 'b-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                track: targetAudioTrackIdx,
+                x: videoBlock.x,
+                w: videoBlock.w,
+                sourceOffset: videoBlock.sourceOffset || 0,
+                name: (videoBlock.name || 'Video') + ' (Audio)',
+                color: '#10b981',
+                type: 'audio',
+                mediaElement: audioElement,
+                duration: videoBlock.duration,
+                fileObj: videoBlock.fileObj,
+                volume: videoBlock.volume !== undefined ? videoBlock.volume : 1,
+                keyframes: audioKfs
+            };
+
+            state.blocks.push(audioBlock);
+            state.targetBlock = audioBlock;
+            state.selectedKeyframe = null;
+            state.isDirty = true;
+            updatePropertiesPanel(audioBlock);
+        }
+
         function initSplitTool() {
             const splitBtn = document.getElementById('split-tool-btn');
-            if (!splitBtn) return;
-            
-            splitBtn.addEventListener('click', () => {
-                let blockToSplit = state.targetBlock;
-                
-                // If no block is selected, try to find one intersecting the playhead
-                if (!blockToSplit) {
-                    const hitBlocks = state.blocks.filter(b => state.playheadX > b.x && state.playheadX < b.x + b.w);
-                    if (hitBlocks.length > 0) {
-                        blockToSplit = hitBlocks[hitBlocks.length - 1]; // get top-most visual
+            if (splitBtn) {
+                splitBtn.addEventListener('click', () => splitBlockAtPlayhead());
+            }
+
+            const splitAudioBtn = document.getElementById('split-audio-btn');
+            if (splitAudioBtn) {
+                splitAudioBtn.addEventListener('click', () => {
+                    if (state.targetBlock && state.targetBlock.type === 'video') {
+                        splitAudioFromVideo(state.targetBlock);
                     }
-                }
-                
-                if (!blockToSplit) return;
-                
-                if (state.playheadX <= blockToSplit.x || state.playheadX >= blockToSplit.x + blockToSplit.w) {
-                    return; // Playhead is not over the block
-                }
-                
-                saveHistoryState();
-                
-                const splitPoint = state.playheadX - blockToSplit.x;
-                const originalW = blockToSplit.w;
-                
-                // Left piece
-                blockToSplit.w = splitPoint;
-                
-                // Right piece
-                const newBlock = { ...blockToSplit };
-                newBlock.id = Date.now().toString() + Math.random().toString(36).substring(2, 7);
-                newBlock.x = state.playheadX;
-                newBlock.w = originalW - splitPoint;
-                
-                // If it's a VFX block, deep clone params
-                if (newBlock.vfxParams) {
-                    newBlock.vfxParams = JSON.parse(JSON.stringify(newBlock.vfxParams));
-                }
-                
-                // For video/audio, adjust source offset
-                newBlock.sourceOffset = (blockToSplit.sourceOffset || 0) + splitPoint;
-                
-                state.blocks.push(newBlock);
-                state.targetBlock = newBlock; // Select the new right piece
+                });
+            }
+
+            const snapBtn = document.getElementById('snap-toggle-btn');
+            try {
+                const savedSnap = localStorage.getItem('hyperedit_snapping');
+                if (savedSnap !== null) state.snappingEnabled = savedSnap === 'true';
+            } catch (e) {}
+            updateToolbarActionStates();
+
+            const toggleSnapping = () => {
+                state.snappingEnabled = !state.snappingEnabled;
+                try {
+                    localStorage.setItem('hyperedit_snapping', String(state.snappingEnabled));
+                } catch (e) {}
+                updateToolbarActionStates();
                 state.isDirty = true;
-            });
-            
-            // Also bind 'S' key to split
+            };
+            if (snapBtn) {
+                snapBtn.addEventListener('click', toggleSnapping);
+            }
+
+            const undoBtn = document.getElementById('undo-btn');
+            const redoBtn = document.getElementById('redo-btn');
+            if (undoBtn) undoBtn.addEventListener('click', performUndo);
+            if (redoBtn) redoBtn.addEventListener('click', performRedo);
+
+            // Block context menu buttons
+            const bSplit = document.getElementById('block-menu-split');
+            const bSplitAudio = document.getElementById('block-menu-split-audio');
+            const bMute = document.getElementById('block-menu-toggle-mute');
+            const bDel = document.getElementById('block-menu-delete');
+
+            if (bSplit) {
+                bSplit.addEventListener('click', () => {
+                    const target = currentContextBlock;
+                    hideBlockContextMenu();
+                    if (target) splitBlockAtPlayhead(target);
+                });
+            }
+            if (bSplitAudio) {
+                bSplitAudio.addEventListener('click', () => {
+                    const target = currentContextBlock;
+                    hideBlockContextMenu();
+                    if (target) splitAudioFromVideo(target);
+                });
+            }
+            if (bMute) {
+                bMute.addEventListener('click', () => {
+                    const target = currentContextBlock;
+                    hideBlockContextMenu();
+                    if (target && target.type === 'video') {
+                        saveHistoryState();
+                        target.muted = !target.muted;
+                        if (target.mediaElement) target.mediaElement.muted = target.muted;
+                        state.isDirty = true;
+                        if (state.targetBlock === target) updatePropertiesPanel(target);
+                    }
+                });
+            }
+            if (bDel) {
+                bDel.addEventListener('click', () => {
+                    const target = currentContextBlock;
+                    hideBlockContextMenu();
+                    if (target) promptDeleteBlock(target);
+                });
+            }
+
+            // Global tool hotkeys: S (split), E (split audio), N (toggle snapping)
             window.addEventListener('keydown', (e) => {
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
                 if (e.key === 's' || e.key === 'S') {
-                    splitBtn.click();
+                    splitBlockAtPlayhead();
+                } else if (e.key === 'e' || e.key === 'E') {
+                    if (state.targetBlock && state.targetBlock.type === 'video') {
+                        splitAudioFromVideo(state.targetBlock);
+                    }
+                } else if (e.key === 'n' || e.key === 'N') {
+                    toggleSnapping();
                 }
             });
         }
@@ -2190,7 +3352,6 @@
 
             // Keyboard Navigation (Desktop)
             window.addEventListener('keydown', (e) => {
-                // Ignore if typing in an input, textarea or select element
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
                 if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
@@ -2198,11 +3359,24 @@
                 } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
                     moveTimeline('right', e.shiftKey ? 120 : 50);
                 } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                    if (state.targetBlock) {
+                    if (state.selectedKeyframe && state.targetBlock && state.selectedKeyframe.blockId === state.targetBlock.id && window.KeyframeEngine) {
                         saveHistoryState();
+                        window.KeyframeEngine.removeAllKeyframesAtOffset(state.targetBlock, state.selectedKeyframe.timeOffset, 1.5);
+                        state.selectedKeyframe = null;
+                        state.isDirty = true;
+                        syncPropertiesPanelValues(state.targetBlock);
+                    } else if (state.targetBlock) {
+                        saveHistoryState();
+                        if (state.targetBlock.mediaElement && typeof state.targetBlock.mediaElement.pause === 'function') {
+                            state.targetBlock.mediaElement.pause();
+                        }
                         state.blocks = state.blocks.filter(b => b !== state.targetBlock);
                         state.targetBlock = null;
+                        state.selectedKeyframe = null;
                         state.isDirty = true;
+                        updatePropertiesPanel();
+                        updateToolbarActionStates();
+                        if (typeof saveProjectToDB === 'function') saveProjectToDB();
                     }
                 } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
                     if (e.shiftKey) {
@@ -2235,22 +3409,20 @@
 
             if (skipBackBtn) {
                 skipBackBtn.addEventListener('click', () => {
-                    state.playheadX = Math.max(0, state.playheadX - 500); // 5 sec back
+                    state.playheadX = Math.max(0, state.playheadX - 500);
                     state.isDirty = true;
                 });
             }
 
             if (skipForwardBtn) {
                 skipForwardBtn.addEventListener('click', () => {
-                    state.playheadX += 500; // 5 sec forward
+                    state.playheadX += 500;
                     state.isDirty = true;
                 });
             }
 
-            // Keyboard Space to Play/Pause
             window.addEventListener('keydown', (e) => {
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-                
                 if (e.code === 'Space') {
                     e.preventDefault();
                     if (playBtn) playBtn.click();
@@ -2262,16 +3434,17 @@
             const previewBox = document.getElementById('preview-box');
             if (!previewBox) return;
 
-            let previewAction = null; // 'move', 'resize-tl', 'resize-tr', 'resize-bl', 'resize-br'
+            let previewAction = null; // 'move', 'resize-tl', 'resize-tr', 'resize-bl', 'resize-br', 'rotate'
             let pStartX = 0;
             let pStartY = 0;
             let initialMediaX = 0;
             let initialMediaY = 0;
             let initialMediaW = 0;
             let initialMediaH = 0;
+            let preDragSnapshot = null;
 
-            function getActiveImageBlock() {
-                if (!state.targetBlock || state.targetBlock.type !== 'image') return null;
+            function getActiveVisualBlock() {
+                if (!state.targetBlock || (state.targetBlock.type !== 'image' && state.targetBlock.type !== 'video')) return null;
                 if (state.playheadX >= state.targetBlock.x && state.playheadX <= state.targetBlock.x + state.targetBlock.w) {
                     return state.targetBlock;
                 }
@@ -2288,45 +3461,67 @@
                 };
             }
 
+            function toLocalSpace(coords, mx, my, mw, mh, rotDeg) {
+                const cx = mx + mw / 2;
+                const cy = my + mh / 2;
+                const rad = (-rotDeg * Math.PI) / 180;
+                const dx = coords.x - cx;
+                const dy = coords.y - cy;
+                return {
+                    x: dx * Math.cos(rad) - dy * Math.sin(rad),
+                    y: dx * Math.sin(rad) + dy * Math.cos(rad),
+                    cx,
+                    cy
+                };
+            }
+
             previewBox.addEventListener('pointerdown', (e) => {
-                const block = getActiveImageBlock();
-                if (!block || block.mediaW === undefined) return;
+                const block = getActiveVisualBlock();
+                if (!block) return;
+                ensureMediaTransformDefaults(block);
+                if (block.mediaW === undefined) return;
                 
                 const coords = getCanvasCoords(e);
-                const mx = block.mediaX;
-                const my = block.mediaY;
-                const mw = block.mediaW;
-                const mh = block.mediaH;
-                const handleSize = Math.max(30, (state.projectWidth || 1920) / 40);
-                
-                if (Math.abs(coords.x - mx) < handleSize && Math.abs(coords.y - my) < handleSize) {
+                const mx = getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0);
+                const my = getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0);
+                const mw = getEvaluatedPropValue(block, 'mediaW', block.mediaW);
+                const mh = getEvaluatedPropValue(block, 'mediaH', block.mediaH);
+                const rot = getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0);
+
+                const local = toLocalSpace(coords, mx, my, mw, mh, rot);
+                const handleSize = Math.max(36, (state.projectWidth || 1920) / 36);
+                const rotStemLen = Math.max(36, (state.projectHeight || 1080) / 18);
+
+                if (Math.hypot(local.x, local.y - (-mh / 2 - rotStemLen)) < handleSize) {
+                    previewAction = 'rotate';
+                } else if (Math.abs(local.x - (-mw / 2)) < handleSize && Math.abs(local.y - (-mh / 2)) < handleSize) {
                     previewAction = 'resize-tl';
-                } else if (Math.abs(coords.x - (mx + mw)) < handleSize && Math.abs(coords.y - my) < handleSize) {
+                } else if (Math.abs(local.x - (mw / 2)) < handleSize && Math.abs(local.y - (-mh / 2)) < handleSize) {
                     previewAction = 'resize-tr';
-                } else if (Math.abs(coords.x - mx) < handleSize && Math.abs(coords.y - (my + mh)) < handleSize) {
+                } else if (Math.abs(local.x - (-mw / 2)) < handleSize && Math.abs(local.y - (mh / 2)) < handleSize) {
                     previewAction = 'resize-bl';
-                } else if (Math.abs(coords.x - (mx + mw)) < handleSize && Math.abs(coords.y - (my + mh)) < handleSize) {
+                } else if (Math.abs(local.x - (mw / 2)) < handleSize && Math.abs(local.y - (mh / 2)) < handleSize) {
                     previewAction = 'resize-br';
-                } else if (coords.x >= mx && coords.x <= mx + mw && coords.y >= my && coords.y <= my + mh) {
+                } else if (local.x >= -mw / 2 && local.x <= mw / 2 && local.y >= -mh / 2 && local.y <= mh / 2) {
                     previewAction = 'move';
                 } else {
                     return;
                 }
 
-                saveHistoryState();
+                preDragSnapshot = cloneBlocksForHistory(state.blocks);
                 pStartX = coords.x;
                 pStartY = coords.y;
-                initialMediaX = block.mediaX;
-                initialMediaY = block.mediaY;
-                initialMediaW = block.mediaW;
-                initialMediaH = block.mediaH;
+                initialMediaX = mx;
+                initialMediaY = my;
+                initialMediaW = mw;
+                initialMediaH = mh;
                 
                 previewBox.setPointerCapture(e.pointerId);
                 e.preventDefault();
             });
 
             previewBox.addEventListener('pointermove', (e) => {
-                const block = getActiveImageBlock();
+                const block = getActiveVisualBlock();
                 if (!block || block.mediaW === undefined) {
                     previewBox.style.cursor = 'default';
                     return;
@@ -2338,9 +3533,15 @@
                     const dx = coords.x - pStartX;
                     const dy = coords.y - pStartY;
                     
-                    if (previewAction === 'move') {
-                        block.mediaX = initialMediaX + dx;
-                        block.mediaY = initialMediaY + dy;
+                    if (previewAction === 'rotate') {
+                        const cx = initialMediaX + initialMediaW / 2;
+                        const cy = initialMediaY + initialMediaH / 2;
+                        let angleDeg = (Math.atan2(coords.y - cy, coords.x - cx) * 180) / Math.PI + 90;
+                        if (e.shiftKey) angleDeg = Math.round(angleDeg / 15) * 15;
+                        setOrKeyframeBlockProp(block, 'rotation', Math.round(angleDeg));
+                    } else if (previewAction === 'move') {
+                        setOrKeyframeBlockProp(block, 'mediaX', initialMediaX + dx);
+                        setOrKeyframeBlockProp(block, 'mediaY', initialMediaY + dy);
                     } else {
                         let newW = initialMediaW;
                         let newH = initialMediaH;
@@ -2373,29 +3574,32 @@
                         }
                         
                         if (newW > 10 && newH > 10) {
-                            block.mediaW = newW;
-                            block.mediaH = newH;
-                            block.mediaX = newX;
-                            block.mediaY = newY;
+                            setOrKeyframeBlockProp(block, 'mediaW', newW);
+                            setOrKeyframeBlockProp(block, 'mediaH', newH);
+                            setOrKeyframeBlockProp(block, 'mediaX', newX);
+                            setOrKeyframeBlockProp(block, 'mediaY', newY);
                         }
                     }
                     state.isDirty = true;
                 } else {
-                    const mx = block.mediaX;
-                    const my = block.mediaY;
-                    const mw = block.mediaW;
-                    const mh = block.mediaH;
-                    const handleSize = Math.max(30, (state.projectWidth || 1920) / 40);
-                    
-                    if (Math.abs(coords.x - mx) < handleSize && Math.abs(coords.y - my) < handleSize) {
+                    const mx = getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0);
+                    const my = getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0);
+                    const mw = getEvaluatedPropValue(block, 'mediaW', block.mediaW);
+                    const mh = getEvaluatedPropValue(block, 'mediaH', block.mediaH);
+                    const rot = getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0);
+                    const local = toLocalSpace(coords, mx, my, mw, mh, rot);
+                    const handleSize = Math.max(36, (state.projectWidth || 1920) / 36);
+                    const rotStemLen = Math.max(36, (state.projectHeight || 1080) / 18);
+
+                    if (Math.hypot(local.x, local.y - (-mh / 2 - rotStemLen)) < handleSize) {
+                        previewBox.style.cursor = 'grab';
+                    } else if ((Math.abs(local.x - (-mw / 2)) < handleSize && Math.abs(local.y - (-mh / 2)) < handleSize) ||
+                               (Math.abs(local.x - (mw / 2)) < handleSize && Math.abs(local.y - (mh / 2)) < handleSize)) {
                         previewBox.style.cursor = 'nwse-resize';
-                    } else if (Math.abs(coords.x - (mx + mw)) < handleSize && Math.abs(coords.y - (my + mh)) < handleSize) {
-                        previewBox.style.cursor = 'nwse-resize';
-                    } else if (Math.abs(coords.x - (mx + mw)) < handleSize && Math.abs(coords.y - my) < handleSize) {
+                    } else if ((Math.abs(local.x - (mw / 2)) < handleSize && Math.abs(local.y - (-mh / 2)) < handleSize) ||
+                               (Math.abs(local.x - (-mw / 2)) < handleSize && Math.abs(local.y - (mh / 2)) < handleSize)) {
                         previewBox.style.cursor = 'nesw-resize';
-                    } else if (Math.abs(coords.x - mx) < handleSize && Math.abs(coords.y - (my + mh)) < handleSize) {
-                        previewBox.style.cursor = 'nesw-resize';
-                    } else if (coords.x >= mx && coords.x <= mx + mw && coords.y >= my && coords.y <= my + mh) {
+                    } else if (local.x >= -mw / 2 && local.x <= mw / 2 && local.y >= -mh / 2 && local.y <= mh / 2) {
                         previewBox.style.cursor = 'move';
                     } else {
                         previewBox.style.cursor = 'default';
@@ -2405,7 +3609,15 @@
 
             previewBox.addEventListener('pointerup', (e) => {
                 if (previewAction) {
-                    previewBox.releasePointerCapture(e.pointerId);
+                    if (preDragSnapshot && JSON.stringify(cloneBlocksForHistory(state.blocks)) !== JSON.stringify(preDragSnapshot)) {
+                        state.undoStack.push(preDragSnapshot);
+                        if (state.undoStack.length > 50) state.undoStack.shift();
+                        state.redoStack = [];
+                    }
+                    preDragSnapshot = null;
+                    if (previewBox.hasPointerCapture && previewBox.hasPointerCapture(e.pointerId)) {
+                        previewBox.releasePointerCapture(e.pointerId);
+                    }
                     previewAction = null;
                     state.isDirty = true;
                 }
@@ -2422,7 +3634,8 @@
                 textMuted: '#a3a3a3',
                 playhead: '#f5f5f5',
                 playheadText: '#1a1a1a',
-                selectedBlockBorder: '#f5f5f5'
+                selectedBlockBorder: '#f5f5f5',
+                snapGuide: '#38bdf8'
             },
             'white-mode': {
                 name: 'White Mode',
@@ -2432,7 +3645,8 @@
                 textMuted: '#64748b',
                 playhead: '#2563eb',
                 playheadText: '#ffffff',
-                selectedBlockBorder: '#2563eb'
+                selectedBlockBorder: '#2563eb',
+                snapGuide: '#0284c7'
             },
             'purple-mode': {
                 name: 'Purple-ish Mode',
@@ -2442,7 +3656,8 @@
                 textMuted: '#c084fc',
                 playhead: '#f43f5e',
                 playheadText: '#ffffff',
-                selectedBlockBorder: '#c084fc'
+                selectedBlockBorder: '#c084fc',
+                snapGuide: '#38bdf8'
             },
             'github-dark': {
                 name: 'GitHub Dark Mode',
@@ -2452,7 +3667,8 @@
                 textMuted: '#8b949e',
                 playhead: '#f85149',
                 playheadText: '#ffffff',
-                selectedBlockBorder: '#58a6ff'
+                selectedBlockBorder: '#58a6ff',
+                snapGuide: '#58a6ff'
             }
         };
 
@@ -2864,6 +4080,14 @@
                                     <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">S</kbd>
                                 </div>
                                 <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
+                                    <span class="text-xs font-medium text-[var(--text-main)]">Split Audio from Video</span>
+                                    <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">E</kbd>
+                                </div>
+                                <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
+                                    <span class="text-xs font-medium text-[var(--text-main)]">Toggle Snapping (Hold Alt to Bypass)</span>
+                                    <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">N</kbd>
+                                </div>
+                                <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
                                     <span class="text-xs font-medium text-[var(--text-main)]">Undo / Redo</span>
                                     <div class="flex items-center gap-1 font-mono text-[11px]">
                                         <kbd class="px-1.5 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[var(--text-main)]">Ctrl+Z</kbd>
@@ -2872,7 +4096,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
-                                    <span class="text-xs font-medium text-[var(--text-main)]">Delete Selected Clip</span>
+                                    <span class="text-xs font-medium text-[var(--text-main)]">Delete Selected Clip / Keyframe</span>
                                     <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">Backspace</kbd>
                                 </div>
                                 <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
