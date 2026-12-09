@@ -75,6 +75,48 @@ const MODEL_TIERS = {
   ]
 };
 
+const GA_STANDARD_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro'
+]);
+
+interface NormalizedKeyInfo {
+  apiKey: string;
+  configured: boolean;
+  formatOk: boolean;
+  hint: 'ok' | 'missing' | 'not_aiza_key' | 'too_short' | 'unexpected_characters';
+}
+
+function getNormalizedGeminiKeyInfo(): NormalizedKeyInfo {
+  const raw = String(process.env.GEMINI_API_KEY || '');
+  if (!raw.trim()) {
+    return { apiKey: '', configured: false, formatOk: false, hint: 'missing' };
+  }
+
+  // Strip surrounding quotes/backticks, accidental VAR= prefix, zero-width chars, and copy-pasted whitespace
+  const cleaned = raw
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/^(?:GEMINI_API_KEY|GOOGLE_API_KEY|API_KEY)\s*=\s*/i, '')
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+
+  if (!cleaned) {
+    return { apiKey: '', configured: false, formatOk: false, hint: 'missing' };
+  }
+  if (!cleaned.startsWith('AIza')) {
+    return { apiKey: cleaned, configured: true, formatOk: false, hint: 'not_aiza_key' };
+  }
+  if (cleaned.length < 24) {
+    return { apiKey: cleaned, configured: true, formatOk: false, hint: 'too_short' };
+  }
+  if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(cleaned)) {
+    return { apiKey: cleaned, configured: true, formatOk: false, hint: 'unexpected_characters' };
+  }
+  return { apiKey: cleaned, configured: true, formatOk: true, hint: 'ok' };
+}
+
 const modelCooldownUntil = new Map<string, number>();
 
 function isComplexEditRequest(prompt: string, context: Record<string, unknown>): boolean {
@@ -747,18 +789,19 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
+    const keyInfo = getNormalizedGeminiKeyInfo();
     res.json({
       ok: true,
       authConfigured: Boolean(adminApp),
-      aiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim())
+      aiConfigured: keyInfo.configured,
+      aiKeyFormatOk: keyInfo.formatOk,
+      aiKeyHint: keyInfo.hint
     });
   });
 
   app.post('/api/ai/agent', verifyFirebaseUser, async (req, res) => {
-    const apiKey = (process.env.GEMINI_API_KEY || '')
-      .trim()
-      .replace(/^["']|["']$/g, '')
-      .trim();
+    const keyInfo = getNormalizedGeminiKeyInfo();
+    const apiKey = keyInfo.apiKey;
     if (!apiKey) {
       res.status(503).json({
         error: 'AI service key is not configured on the server.',
@@ -788,7 +831,8 @@ async function startServer() {
     const attemptErrors: Array<{ model: string; status: number; apiStatus: string; reason: string }> = [];
     const retryableModels: string[] = [];
 
-    let invalidKeyInfo: ParsedGeminiError | null = null;
+    let gaConfirmedInvalidKeyInfo: ParsedGeminiError | null = null;
+    let aliasInvalidKeyInfo: ParsedGeminiError | null = null;
     let rateLimitInfo: ParsedGeminiError | null = null;
     let unavailableInfo: ParsedGeminiError | null = null;
     let badRequestInfo: ParsedGeminiError | null = null;
@@ -807,7 +851,11 @@ async function startServer() {
       });
 
       if (info.isInvalidKey) {
-        invalidKeyInfo = info;
+        if (GA_STANDARD_MODELS.has(modelName)) {
+          gaConfirmedInvalidKeyInfo = info;
+        } else {
+          aliasInvalidKeyInfo = info;
+        }
       } else if (info.isRateLimit) {
         rateLimitInfo = info;
       } else if (info.isUnavailable) {
@@ -844,7 +892,7 @@ async function startServer() {
         return;
       } catch (err) {
         const info = recordAttemptOutcome(modelName, err, false);
-        if (info.isInvalidKey) {
+        if (info.isInvalidKey && GA_STANDARD_MODELS.has(modelName)) {
           break;
         }
       }
@@ -852,7 +900,7 @@ async function startServer() {
 
     // Retry transient 503/network failures with exponential backoff before failing
     const retryDelays = [700, 1500];
-    for (let round = 0; round < retryDelays.length && retryableModels.length > 0 && !invalidKeyInfo; round++) {
+    for (let round = 0; round < retryDelays.length && retryableModels.length > 0 && !gaConfirmedInvalidKeyInfo; round++) {
       await delayMs(retryDelays[round]);
       const modelsThisRound = [...retryableModels];
       retryableModels.length = 0;
@@ -870,7 +918,7 @@ async function startServer() {
         } catch (err) {
           const isFinalRound = round === retryDelays.length - 1;
           const info = recordAttemptOutcome(modelName, err, isFinalRound);
-          if (info.isInvalidKey) {
+          if (info.isInvalidKey && GA_STANDARD_MODELS.has(modelName)) {
             break;
           }
           if (!isFinalRound && (info.isUnavailable || info.isNetworkError)) {
@@ -880,11 +928,19 @@ async function startServer() {
       }
     }
 
-    console.error('AI agent all candidate models failed:', JSON.stringify(attemptErrors));
+    console.error('AI agent all candidate models failed:', JSON.stringify({ keyHint: keyInfo.hint, attempts: attemptErrors }));
 
-    if (invalidKeyInfo) {
+    const confirmedInvalidKey =
+      gaConfirmedInvalidKeyInfo ||
+      (!rateLimitInfo && !unavailableInfo && !badRequestInfo && !permissionInfo && !networkInfo ? aliasInvalidKeyInfo : null);
+
+    if (confirmedInvalidKey) {
+      const reasonSuffix = confirmedInvalidKey.reason ? ` (${confirmedInvalidKey.reason})` : '';
+      const formatNote = !keyInfo.formatOk
+        ? ` Key format hint: ${keyInfo.hint} (expected a Google AI Studio key starting with AIza and no spaces).`
+        : '';
       res.status(502).json({
-        error: 'The server Gemini API key was rejected as invalid. Please verify GEMINI_API_KEY in your server environment.',
+        error: `The server Gemini API key was rejected as invalid${reasonSuffix}.${formatNote} Please verify GEMINI_API_KEY in your server environment.`,
         code: 'GEMINI_KEY_INVALID'
       });
       return;
@@ -981,7 +1037,8 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     const mode = API_ONLY ? 'API-only' : (IS_PROD ? (shouldServeStatic ? 'production' : 'API-only (no dist/)') : 'development');
-    console.log(`Hyperion Studio server (${mode}) running on http://0.0.0.0:${PORT}`);
+    const keyInfo = getNormalizedGeminiKeyInfo();
+    console.log(`Hyperion Studio server (${mode}) running on http://0.0.0.0:${PORT} (auth=${Boolean(adminApp)}, ai=${keyInfo.configured}, keyFormat=${keyInfo.hint})`);
   });
 }
 
