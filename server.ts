@@ -18,15 +18,21 @@ const API_ONLY = process.env.API_ONLY === 'true';
 // falling back to local firebase-applet-config.json when present.
 let firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
 if (!firebaseProjectId) {
-  const firebaseConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
-  if (fs.existsSync(firebaseConfigPath)) {
-    try {
-      const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
-      if (cfg && typeof cfg.projectId === 'string' && cfg.projectId !== 'remixed-project-id') {
-        firebaseProjectId = cfg.projectId;
+  const candidateConfigPaths = [
+    path.resolve(__dirname, 'firebase-applet-config.json'),
+    '/etc/secrets/firebase-applet-config.json'
+  ];
+  for (const firebaseConfigPath of candidateConfigPaths) {
+    if (fs.existsSync(firebaseConfigPath)) {
+      try {
+        const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
+        if (cfg && typeof cfg.projectId === 'string' && cfg.projectId !== 'remixed-project-id') {
+          firebaseProjectId = cfg.projectId;
+          break;
+        }
+      } catch (err) {
+        console.error(`Failed to read ${firebaseConfigPath}:`, err);
       }
-    } catch (err) {
-      console.error('Failed to read firebase-applet-config.json:', err);
     }
   }
 }
@@ -616,10 +622,12 @@ async function startServer() {
   app.use(createCorsMiddleware());
   app.use(express.json({ limit: '512kb' }));
 
-  // Ensure any stale service worker updates immediately without COOP/COEP isolation blocking Google Sign-In popups
+  // Ensure any stale service worker updates immediately and keep COOP compatible with Google Sign-In popups
   app.use((req, res, next) => {
     if (req.path.endsWith('/coi-serviceworker.js') || req.path.endsWith('/coi-service-worker.js')) {
       res.setHeader('Cache-Control', 'no-store, max-age=0');
+    } else if (!req.path.startsWith('/api/')) {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     }
     next();
   });

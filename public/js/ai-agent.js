@@ -176,13 +176,20 @@
                     await window.HyperionAuth.signIn();
                 } catch (err) {
                     const code = err && err.code ? String(err.code) : '';
-                    if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+                    if (code !== 'auth/cancelled-popup-request') {
                         if (window.HyperionErrorTracker) {
-                            window.HyperionErrorTracker.trackError('auth_error', err, { stage: 'agent_signin', code });
+                            window.HyperionErrorTracker.trackError('auth_error', err, {
+                                stage: 'agent_signin',
+                                code: code || 'unknown',
+                                host: window.location.hostname
+                            });
                         }
                     }
                     if (errEl) {
-                        errEl.textContent = 'Sign-in could not be completed. Please try again.';
+                        const msg = window.HyperionAuth && typeof window.HyperionAuth.getSignInErrorMessage === 'function'
+                            ? window.HyperionAuth.getSignInErrorMessage(err)
+                            : 'Sign-in could not be completed. Please try again.';
+                        errEl.textContent = msg;
                         errEl.classList.remove('hidden');
                     }
                     signInBtn.removeAttribute('disabled');

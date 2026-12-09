@@ -74,11 +74,16 @@ const localConfig: FirebaseClientConfig | null = firstLocalModule
 
 let envJsonConfig: FirebaseClientConfig | null = null;
 if (env.VITE_FIREBASE_CONFIG) {
-  try {
-    envJsonConfig = JSON.parse(env.VITE_FIREBASE_CONFIG) as FirebaseClientConfig;
-  } catch (err) {
-    console.error('Failed to parse VITE_FIREBASE_CONFIG:', err);
-    reportUmamiError('init_error', err, { stage: 'parse_firebase_config' });
+  const rawConfig = env.VITE_FIREBASE_CONFIG.trim();
+  if (rawConfig.startsWith('{')) {
+    try {
+      envJsonConfig = JSON.parse(rawConfig) as FirebaseClientConfig;
+    } catch (err) {
+      console.error('Failed to parse VITE_FIREBASE_CONFIG:', err);
+      reportUmamiError('init_error', err, { stage: 'parse_firebase_config' });
+    }
+  } else {
+    console.warn('VITE_FIREBASE_CONFIG should be raw JSON (not a filename); using firebase-applet-config.json if present.');
   }
 }
 
@@ -332,9 +337,33 @@ if (auth) {
   authReady = true;
 }
 
+function getSignInErrorMessage(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Domain "${host}" is not authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in popup closed before completing. If it closed automatically, ensure this domain is added to Firebase Authorized Domains and popups are allowed.';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is not enabled for this Firebase project.';
+    case 'auth/network-request-failed':
+      return 'Network error during sign-in. Please check your connection and try again.';
+    case 'auth/not-configured':
+      return 'Authentication is not configured for this build. Ensure firebase-applet-config.json or valid VITE_FIREBASE_CONFIG JSON is provided at build time.';
+    default:
+      return code
+        ? `Sign-in could not be completed (${code}). Please try again.`
+        : 'Sign-in could not be completed. Please try again.';
+  }
+}
+
 const HyperionAuth = {
   isReady: () => authReady,
   getUser: () => currentAuthUser,
+  getSignInErrorMessage,
   async getIdToken(forceRefresh = false): Promise<string | null> {
     if (!currentAuthUser) return null;
     try {
@@ -345,7 +374,9 @@ const HyperionAuth = {
   },
   async signIn(): Promise<User | null> {
     if (!auth) {
-      throw new Error('Authentication is not configured.');
+      const cfgErr = new Error('Authentication is not configured.') as Error & { code?: string };
+      cfgErr.code = 'auth/not-configured';
+      throw cfgErr;
     }
     const cred = await signInWithPopup(auth, googleProvider);
     currentAuthUser = cred.user;
@@ -382,11 +413,15 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       console.warn('Google Sign-In did not complete:', code || err);
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        reportUmamiError('auth_error', err, { stage: 'settings_signin', code });
+      if (code !== 'auth/cancelled-popup-request') {
+        reportUmamiError('auth_error', err, {
+          stage: 'settings_signin',
+          code: code || 'unknown',
+          host: window.location.hostname
+        });
       }
       if (errorEl) {
-        errorEl.textContent = 'Sign-in could not be completed. Please try again.';
+        errorEl.textContent = getSignInErrorMessage(err);
         errorEl.classList.remove('hidden');
       }
     } finally {

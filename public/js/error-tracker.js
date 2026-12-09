@@ -126,7 +126,10 @@
     function sendToUmami(payload) {
         try {
             if (!isUmamiReady()) return false;
-            window.umami.track('app_error', payload);
+            const res = window.umami.track('app_error', payload);
+            if (res && typeof res.catch === 'function') {
+                res.catch(() => {});
+            }
             return true;
         } catch (_e) {
             return false;
@@ -270,8 +273,25 @@
         }
     });
 
-    window.addEventListener('DOMContentLoaded', flush);
+    function bindUmamiScriptListener() {
+        try {
+            const umamiScript = document.querySelector('script[src*="umami"]');
+            if (umamiScript && !umamiScript.dataset.errTrackerBound) {
+                umamiScript.dataset.errTrackerBound = '1';
+                umamiScript.addEventListener('load', flush);
+            }
+        } catch (_e) {}
+    }
+
+    bindUmamiScriptListener();
+    window.addEventListener('DOMContentLoaded', () => {
+        bindUmamiScriptListener();
+        flush();
+    });
     window.addEventListener('load', flush);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flush();
+    });
 
     window.HyperionErrorTracker = {
         trackError,
