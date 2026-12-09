@@ -700,7 +700,12 @@ async function startServer() {
     app.use(express.static(distDir));
     app.get('/docs', (_req, res) => res.sendFile(path.join(distDir, 'docs/index.html')));
     app.get('/forum', (_req, res) => res.sendFile(path.join(distDir, 'forum/index.html')));
-    app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) {
+        return next();
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
   } else {
     app.use((_req, res) => {
       res.status(404).json({ error: 'Not found' });
