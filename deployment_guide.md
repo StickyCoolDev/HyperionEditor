@@ -52,6 +52,10 @@ Set `VITE_API_BASE_URL` to your deployed API server origin before building:
 VITE_API_BASE_URL=https://api.example.com npm run build
 ```
 
+Because `firebase-applet-config.json` is gitignored, set your Firebase web client config in your CDN/CI build environment (e.g. Netlify Environment Variables) if you want Google Sign-In and Firestore enabled:
+- Either `VITE_FIREBASE_CONFIG` (paste the JSON contents of `firebase-applet-config.json`), **or**
+- Individual variables: `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_DATABASE_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, and `VITE_FIREBASE_MESSAGING_SENDER_ID`.
+
 Upload the entire `dist/` directory to your CDN or static host (Cloudflare Pages, Vercel, Netlify, Amazon S3 + CloudFront, or Firebase Hosting).
 
 **Alternatively (runtime edge config):** If you build `dist/` without `VITE_API_BASE_URL`, you can inject the API URL at the CDN/HTML level using either:

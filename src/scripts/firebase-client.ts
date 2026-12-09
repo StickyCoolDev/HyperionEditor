@@ -19,20 +19,66 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { load as parseYaml } from 'js-yaml';
-import firebaseConfig from '../../firebase-applet-config.json';
+
+interface FirebaseClientConfig {
+  projectId?: string;
+  appId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  measurementId?: string;
+}
+
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
 
 // Expose js-yaml parser cleanly for browser timeline YAML engine
 (window as unknown as Record<string, unknown>).HyperionYamlParser = (raw: string) => parseYaml(raw);
 
 // Expose optional remote API base URL when static frontend is deployed to a CDN
-const configuredApiBase = String(
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || ''
-)
+const configuredApiBase = String(env.VITE_API_BASE_URL || '')
   .trim()
   .replace(/\/+$/, '');
 if (configuredApiBase && !(window as unknown as Record<string, unknown>).__HYPERION_API_BASE__) {
   (window as unknown as Record<string, unknown>).__HYPERION_API_BASE__ = configuredApiBase;
 }
+
+// Load local firebase-applet-config.json when present (excluded in gitignored CDN builds),
+// falling back to VITE_FIREBASE_CONFIG or individual VITE_FIREBASE_* environment variables.
+const localConfigModules = import.meta.glob('../../firebase-applet-config.json', {
+  eager: true
+}) as Record<string, { default?: FirebaseClientConfig } | FirebaseClientConfig>;
+
+const firstLocalModule = Object.values(localConfigModules)[0];
+const localConfig: FirebaseClientConfig | null = firstLocalModule
+  ? ('default' in firstLocalModule && firstLocalModule.default
+      ? firstLocalModule.default
+      : (firstLocalModule as FirebaseClientConfig))
+  : null;
+
+let envJsonConfig: FirebaseClientConfig | null = null;
+if (env.VITE_FIREBASE_CONFIG) {
+  try {
+    envJsonConfig = JSON.parse(env.VITE_FIREBASE_CONFIG) as FirebaseClientConfig;
+  } catch (err) {
+    console.error('Failed to parse VITE_FIREBASE_CONFIG:', err);
+  }
+}
+
+const envFieldsConfig: FirebaseClientConfig | null = env.VITE_FIREBASE_PROJECT_ID
+  ? {
+      projectId: env.VITE_FIREBASE_PROJECT_ID,
+      apiKey: env.VITE_FIREBASE_API_KEY,
+      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+      appId: env.VITE_FIREBASE_APP_ID,
+      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID,
+      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID
+    }
+  : null;
+
+const firebaseConfig: FirebaseClientConfig | null = localConfig || envJsonConfig || envFieldsConfig;
 
 const isConfigured = Boolean(
   firebaseConfig &&
@@ -40,12 +86,12 @@ const isConfigured = Boolean(
   firebaseConfig.projectId !== 'remixed-project-id'
 );
 
-const app = isConfigured
+const app = isConfigured && firebaseConfig
   ? (getApps().length ? getApp() : initializeApp(firebaseConfig))
   : null;
 
 export const db = app
-  ? (firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+  ? (firebaseConfig?.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
       ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
       : getFirestore(app))
   : null;
