@@ -1,40 +1,29 @@
 # Exporting Your Video
 
-When your edit is finished, you can configure your output quality preferences and export your project directly to your device.
+Render the active sequence—including multi-track video, text layers, keyframed transforms, visual effects, and mixed audio—directly in your browser.
 
-## Export Preferences
+## Export Options
 
-Before exporting, click the **Settings** (gear) icon in the top-right header and select the **Export** tab to review your output options:
+Open **Project Settings -> Export** (or switch to the **Export** workspace mode and click **Format & Codec Settings**) to configure output:
 
-- **Container Format**: Choose `.mp4`, `.webm`, or `.mov`.
-- **Video Codec**: Choose between `H.264 / AVC (Standard)` for maximum compatibility, `H.265 / HEVC`, `VP9 (Web)`, or `AV1 (Next-Gen)`.
-- **Compression**: Pick `Standard (Balanced)`, `High Quality (Lossless)`, or `Fast (Smaller File)`.
-- **Target Bitrate**: Drag the slider between `2 Mbps` and `50 Mbps` (`12 Mbps` is selected by default) to balance visual detail against file size.
-- **Fast Start (Web MOOV)**: Keep enabled so exported `.mp4` videos begin playing immediately when uploaded or streamed online.
+- **Container Format**: `.mp4`, `.webm`, or `.mov`
+- **Video Codec**: `H.264 / AVC`, `H.265 / HEVC`, `VP9`, or `AV1`
+- **Compression & Bitrate**: `Standard`, `High Quality`, or `Fast`, with target bitrate from `2` to `50 Mbps` (`12 Mbps` default)
+- **Fast Start (Web MOOV)**: Keeps `.mp4` metadata at the start of the file for instant web playback
 
-## What Gets Included in Exports
+## Common Presets
 
-Hyperion's export pipeline mirrors your live preview and timeline mix:
-
-- **Multi-Track Layering**: Overlapping video and image clips render in track order (higher tracks appear above lower tracks) against your configured **Canvas Background**.
-- **Keyframed Transforms & Effects**: Animated position, width, height, opacity, rotation, and visual effects (Blur, Brightness, Contrast, Grayscale, Color Tint, CRT Scanlines, Camera Shake) are rendered frame-accurately across the timeline.
-- **Mixed & Keyframed Audio**: Audio from dedicated audio tracks and unmuted video clips is mixed cleanly with your keyframed **Audio Level** curves, while muted video clips stay silent.
-
-## Common Resolution Presets
-
-Choose the matching preset in **Project Settings -> Canvas** depending on where you plan to share your video:
-
-| Preset | Dimensions | Aspect Ratio | Best For |
+| Preset | Dimensions | Ratio | Typical Use |
 |---|---|---|---|
-| **Full HD 1080p** | `1920 × 1080` | `16:9` | YouTube, widescreen presentations, standard web video |
-| **4K Ultra HD** | `3840 × 2160` | `16:9` | High-detail desktop and TV playback |
-| **Vertical** | `1080 × 1920` | `9:16` | Reels, Shorts, TikTok, and mobile stories |
-| **Square** | `1080 × 1080` | `1:1` | Square social feeds and embeds |
-| **HD 720p** | `1280 × 720` | `16:9` | Fast draft reviews and lightweight sharing |
+| **Full HD 1080p** | `1920 × 1080` | `16:9` | Widescreen web and YouTube |
+| **4K Ultra HD** | `3840 × 2160` | `16:9` | High-resolution desktop and TV |
+| **Vertical** | `1080 × 1920` | `9:16` | Shorts, Reels, TikTok |
+| **Square** | `1080 × 1080` | `1:1` | Square social feeds |
+| **HD 720p** | `1280 × 720` | `16:9` | Fast drafts |
 
-## How to Export
+## Exporting the Active Sequence
 
-1. Make sure at least one media clip is placed on the timeline.
-2. Click the **Export Video** (download) icon in the top-right header bar.
-3. A progress notification will appear in the bottom-right corner showing frame rendering and encoding progress (`0%` to `100%`).
-4. Keep the browser tab open until **Export Complete!** appears—your finished `export.mp4` (or selected container format) will download automatically.
+1. Select the sequence tab you want to render and ensure at least one media, text, or audio clip is on the timeline.
+2. Click **Export** in the top-right header (or **Export Video** in the **Export** workspace panel).
+3. Keep the tab open while frame rendering and encoding reach `100%`.
+4. The finished video downloads automatically using the active sequence's name (for example, `sequence-1.mp4`).

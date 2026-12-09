@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 export default function markdownDocsPlugin() {
-  const contentDir = path.resolve(__dirname, 'docs/content');
+  const contentDir = path.resolve(__dirname, '../docs/content');
 
   function slugify(text) {
     return text
@@ -172,7 +172,7 @@ export default function markdownDocsPlugin() {
   return {
     name: 'vite-plugin-markdown-docs',
     configureServer(server) {
-      server.watcher.add(path.resolve(__dirname, 'docs/content/*.md'));
+      server.watcher.add(path.resolve(__dirname, '../docs/content/*.md'));
       server.watcher.on('change', (file) => {
         if (file.includes('docs/content')) {
           server.ws.send({ type: 'full-reload' });

@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
-import markdownDocsPlugin from './vite-plugin-markdown-docs.js';
+import markdownDocsPlugin from './plugins/markdown-docs.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -14,12 +14,11 @@ function coiPlugin() {
       server.middlewares.use((req, res, next) => {
         const url = req.url ? req.url.split('?')[0] : '';
         if (url.endsWith('/coi-serviceworker.js') || url.endsWith('/coi-service-worker.js')) {
-          const filePath = resolve(__dirname, 'coi-serviceworker.js');
+          const filePath = resolve(__dirname, 'public/coi-serviceworker.js');
           if (fs.existsSync(filePath)) {
             const content = fs.readFileSync(filePath, 'utf-8');
             res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-            res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-            res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+            res.setHeader('Cache-Control', 'no-store, max-age=0');
             return res.end(content);
           }
         }
@@ -30,7 +29,7 @@ function coiPlugin() {
       const distDir = resolve(__dirname, 'dist');
       if (!fs.existsSync(distDir)) return;
 
-      const sourceFile = resolve(__dirname, 'coi-serviceworker.js');
+      const sourceFile = resolve(__dirname, 'public/coi-serviceworker.js');
       if (!fs.existsSync(sourceFile)) return;
 
       // Guarantee both filenames exist at root of dist
@@ -55,21 +54,14 @@ export default defineConfig({
     port: 3000,
     host: '0.0.0.0',
     allowedHosts: true,
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'credentialless',
-    },
-    hmr: process.env.DISABLE_HMR !== 'true',
+    hmr: false,
+    ws: false,
     watch: process.env.DISABLE_HMR === 'true' ? null : {},
   },
   preview: {
     port: 3000,
     host: '0.0.0.0',
     allowedHosts: true,
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'credentialless',
-    },
   },
   build: {
     rollupOptions: {

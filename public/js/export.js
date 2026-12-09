@@ -265,13 +265,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Restore missing fileObj references from Dexie DB if needed
+        // Restore missing fileObj references from active project's Dexie DB if needed
         if (typeof getAllFilesFromDB === 'function') {
             let savedFiles = null;
             for (const block of state.blocks) {
-                if (!block.fileObj && block.type !== 'vfx' && block.name) {
+                if (!block.fileObj && block.type !== 'vfx' && block.type !== 'text' && (block.mediaId || block.name)) {
                     if (!savedFiles) savedFiles = await getAllFilesFromDB();
-                    const found = savedFiles.find(sf => sf.name === block.name);
+                    const found = block.mediaId
+                        ? (savedFiles.find(sf => sf.id === block.mediaId) || savedFiles.find(sf => sf.name === block.name))
+                        : savedFiles.find(sf => sf.name === block.name);
                     if (found && found.file) {
                         block.fileObj = found.file;
                     }
@@ -285,9 +287,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 uniqueFiles.set(block.fileObj.name, block.fileObj);
             }
         }
+        const hasTextBlocks = state.blocks.some((b) => b.type === 'text');
 
-        if (uniqueFiles.size === 0) {
-            toast.innerText = 'No media files found on timeline.';
+        if (uniqueFiles.size === 0 && !hasTextBlocks) {
+            toast.innerText = 'No media or text layers found on timeline.';
             setTimeout(() => { if (toast) toast.remove(); }, 3500);
             return;
         }
@@ -439,13 +442,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const tr = tracks[tIdx];
                 if (!tr || tr.type !== 'video') continue;
                 const matches = state.blocks.filter(
-                    (b) => b.track === tIdx && (b.type === 'video' || b.type === 'image') && b.fileObj
+                    (b) => b.track === tIdx && (((b.type === 'video' || b.type === 'image') && b.fileObj) || b.type === 'text')
                 );
                 for (const b of matches) orderedVisualBlocks.push(b);
             }
             // Fallback in case any visual block references a track index outside tracks array
             for (const b of state.blocks) {
-                if ((b.type === 'video' || b.type === 'image') && b.fileObj && !orderedVisualBlocks.includes(b)) {
+                if ((((b.type === 'video' || b.type === 'image') && b.fileObj) || b.type === 'text') && !orderedVisualBlocks.includes(b)) {
                     orderedVisualBlocks.push(b);
                 }
             }
@@ -458,6 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const needsCanvasRender = orderedVisualBlocks.length > 0 && (
                 hasVfxBlocks ||
                 orderedVisualBlocks.some((b) =>
+                    b.type === 'text' ||
                     Math.abs(b.rotation || 0) > 0.001 ||
                     (b.opacity !== undefined && Math.abs(b.opacity - 1) > 0.001) ||
                     hasVisualKeyframes(b)
@@ -500,6 +504,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             natH: loaded.element.videoHeight
                         });
                     }
+                }
+
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
                 }
 
                 const offCanvas = document.createElement('canvas');
@@ -548,6 +556,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
 
                     for (const b of activeVisuals) {
+                        if (b.type === 'text') {
+                            if (window.TextEngine) {
+                                window.TextEngine.renderTextBlock(offCtx, b, playheadX, projW, projH);
+                            }
+                            continue;
+                        }
                         const mediaInfo = blockMediaMap.get(b);
                         if (!mediaInfo || !mediaInfo.element) continue;
 
@@ -735,9 +749,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const blob = new Blob([data.buffer || data], { type: mimeType });
             const url = URL.createObjectURL(blob);
 
+            const activeSeq = window.ProjectManager && typeof window.ProjectManager.getActiveSequence === 'function'
+                ? window.ProjectManager.getActiveSequence()
+                : null;
+            const seqSlug = activeSeq && activeSeq.name
+                ? activeSeq.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+                : 'export';
             const a = document.createElement('a');
             a.href = url;
-            a.download = outFileName;
+            a.download = `${seqSlug || 'export'}.${exportFmt}`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);

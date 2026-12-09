@@ -1,28 +1,24 @@
 # Troubleshooting & Tips
 
-If you run into playback slowdowns or export issues while editing, try the steps below.
-
 ## Export Stops or Runs Out of Memory
 
-Large projects—especially long 4K timelines—require substantial system memory.
+Long 4K timelines require substantial browser memory.
 
-- **Lower Project Resolution**: Open **Project Settings -> Canvas** and switch from `4K` to `1080p` or `720p`.
-- **Lower Frame Rate**: Set **FPS** to `30` or `24` if you do not require `60 FPS`.
-- **Free System Memory**: Close unused browser tabs and background applications before starting an export.
-- **Trim Unused Footage**: Split and delete unneeded sections of long source clips before exporting.
+- Switch the sequence resolution to `1080p` or `720p` in **Sequence Settings** or **Project Settings**.
+- Lower frame rate to `30` or `24` FPS if `60` FPS is unnecessary.
+- Close heavy background tabs before rendering.
 
 ## Export Fails to Start
 
-- **Check Timeline Contents**: Make sure your timeline contains at least one video, image, or audio clip (VFX-only timelines with no media clips cannot be exported).
-- **Check Internet Connection**: Ensure you have an active connection if exporting for the first time in a new browser session.
-- **Use a Supported Desktop Browser**: For the most reliable results, use an up-to-date version of Chrome, Edge, or Firefox on desktop.
+- Ensure the active sequence contains at least one video, image, audio, or text clip (FX-only timelines cannot export).
+- Confirm an active internet connection on your first export session so FFmpeg WebAssembly assets load.
+- Use a modern desktop Chromium, Edge, or Firefox browser.
 
 ## Choppy Preview Playback
 
-- **Pause While Adjusting Effects**: When tweaking heavy effects like high **Blur** values, pause playback, adjust the slider in the Properties panel, and then press <kbd>Space</kbd> to preview.
-- **Enable Hardware Acceleration**: Make sure hardware/graphics acceleration is turned on in your browser's system settings so video frames play smoothly.
-- **Close Extra Tabs**: Keeping multiple heavy tabs open can reduce the memory and processing power available for smooth previewing.
+- Pause playback while adjusting high **Blur** values, then press <kbd>Space</kbd> to preview.
+- Verify hardware acceleration is enabled in browser settings.
 
-## Missing Clips After Clearing Browser Data
+## Backing Up Projects
 
-Your imported media and project settings are saved locally in your browser. If you clear your browser site data or switch to a private/incognito window, your Media Bin will start empty—simply re-import your source files to continue editing.
+Projects, sequences, media, and fonts are stored locally in IndexedDB. Clearing browser site data removes local storage—use the **Archive** icon in the header (or **Export** in the Project Hub) to save `.hyperproj` backups before clearing data or switching browsers.

@@ -9,22 +9,29 @@
     <meta property="og:title" content="Hyperion Editor">
     <meta property="og:description" content="Video editor web interface with media bin, preview area, properties panel, and high-performance canvas timeline.">
     <!-- Satoshi Typography & App Styles -->
-    <link rel="preload" href="./fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="./fonts/Satoshi-Regular.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="./fonts/Satoshi-Medium.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="./fonts/Satoshi-Bold.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./style.css">
+    <link rel="preload" href="/src/assets/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/src/assets/fonts/Satoshi-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/src/assets/fonts/Satoshi-Medium.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/src/assets/fonts/Satoshi-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/src/styles/main.css">
 
     <!-- Cross-Origin Isolation Service Worker for static CDNs / hosts -->
     <script src="/coi-serviceworker.js"></script>
-    <!-- Compiled Tailwind CSS and Satoshi Typography are loaded via ./style.css -->
+    <!-- Umami Analytics -->
+    <script defer src="https://cloud.umami.is/script.js" data-website-id="cac6b9a8-7006-4e2c-956b-5b53a013bcc5"></script>
+    <!-- Compiled Tailwind CSS and Satoshi Typography are loaded via /src/styles/main.css -->
+    <script type="module" src="/src/scripts/firebase-client.ts"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/dexie@latest/dist/dexie.js"></script>
-    <script src="/db.js" defer></script>
-    <script src="/keyframes.js" defer></script>
-    <script src="/vfx.js" defer></script>
-    <script src="/main.js" defer></script>
-    <script src="/export.js" defer></script>
+    <script src="/js/db.js" defer></script>
+    <script src="/js/project-manager.js" defer></script>
+    <script src="/js/keyframes.js" defer></script>
+    <script src="/js/vfx.js" defer></script>
+    <script src="/js/text-engine.js" defer></script>
+    <script src="/js/yaml-engine.js" defer></script>
+    <script src="/js/ai-agent.js" defer></script>
+    <script src="/js/main.js" defer></script>
+    <script src="/js/export.js" defer></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="/vendor/ffmpeg/ffmpeg.js" defer></script>
     <script src="/vendor/ffmpeg/ffmpeg-util.js" defer></script>
@@ -131,8 +138,9 @@
             border-color: var(--border-color) !important;
         }
 
-        main section {
-            background-color: var(--bg-main) !important;
+        main section,
+        #timeline-section {
+            background-color: var(--panel-bg) !important;
             border-color: var(--border-color) !important;
         }
 
@@ -145,12 +153,12 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 36px;
-            height: 36px;
-            border-radius: 4px;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
             cursor: pointer;
             color: var(--text-main) !important;
-            transition: background-color 0.2s, color 0.2s;
+            transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
         }
 
         @supports (corner-shape: squircle) {
@@ -165,17 +173,23 @@
 
         .icon-btn.active {
             background-color: var(--element-bg) !important;
-            border: 1px solid var(--text-main) !important;
+            border: 1px solid var(--border-hover) !important;
         }
 
         /* Dynamic Panel & Modal Theme Overrides */
         #settings-modal > div,
         #media-selector-modal > div,
         #delete-confirmation-modal > div,
+        #project-hub-modal > div,
+        #new-sequence-modal > div,
+        #sequence-settings-modal > div,
+        #studio-name-dialog > div,
+        #studio-confirm-dialog > div,
         #track-context-menu,
         #block-context-menu,
+        #sequence-context-menu,
         #add-media-popup,
-        #theme-dropdown-menu {
+        #desktop-menubar .menubar-dropdown {
             background-color: var(--panel-bg) !important;
             border-color: var(--border-color) !important;
             color: var(--text-main) !important;
@@ -194,12 +208,6 @@
             background-color: var(--input-bg) !important;
             border-color: var(--border-color) !important;
             color: var(--text-main) !important;
-        }
-
-        /* Timeline Scrubber Container */
-        section.h-1\/3, section.md\:h-\[40\%\] {
-            background-color: var(--panel-bg) !important;
-            border-color: var(--border-color) !important;
         }
 
         #track-headers-container {
@@ -230,185 +238,447 @@
 </head>
 <body class="w-[100svw] h-[100svh] flex flex-col select-none" data-theme="default-dark">
 
-    <!-- Top Navigation / Header -->
-    <header class="h-12 w-full bg-[#1a1a1a] border-b border-[#333333] flex items-center justify-between px-4 shrink-0">
-        <div class="flex items-center gap-3">
-            <i data-lucide="video" class="text-[var(--text-main)] w-5 h-5"></i>
-            <span class="font-bold text-sm tracking-wide text-[var(--text-main)]">Hyperion Editor</span>
-        </div>
-        
-        <div class="flex items-center gap-2">
-            <!-- Theme Selector Dropdown -->
-            <div class="relative flex items-center" id="theme-selector-wrapper">
-                <button type="button" id="theme-dropdown-btn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[var(--element-bg)] text-[var(--text-main)] border border-[var(--border-color)] hover:border-[var(--border-hover)] text-xs font-medium cursor-pointer transition-colors" title="Select Colour Theme">
-                    <i data-lucide="palette" class="w-4 h-4 text-[var(--text-muted)]"></i>
-                    <span id="current-theme-label" class="hidden sm:inline font-medium">Default Dark</span>
-                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
-                </button>
-                <div id="theme-dropdown-menu" class="hidden absolute right-0 top-full mt-1.5 w-52 bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-lg p-1.5 shadow-2xl z-50 text-xs text-[var(--text-main)] select-none">
-                    <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)] mb-1">
-                        Colour Themes
-                    </div>
-                    <button type="button" class="theme-option-btn w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[var(--element-bg)] transition-colors text-left" data-theme-id="default-dark">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3.5 h-3.5 rounded-full bg-[#1a1a1a] border border-[#555] shrink-0"></span>
-                            <span class="font-medium">Default Dark</span>
-                        </div>
-                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 theme-check hidden"></i>
+    <!-- Desktop-Style Top Menu Bar -->
+    <header class="h-10 w-full bg-[var(--header-bg)] border-b border-[var(--border-color)] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-3 px-2.5 sm:px-3.5 shrink-0 relative z-40 select-none">
+        <!-- Left: Desktop Menus -->
+        <nav id="desktop-menubar" class="flex items-center gap-0.5 min-w-0" aria-label="Application menu">
+            <!-- File Menu -->
+            <div class="relative menubar-item" data-menu="file">
+                <button type="button" class="menubar-trigger px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-main)] hover:bg-[var(--element-bg)] transition-colors cursor-pointer">File</button>
+                <div class="menubar-dropdown hidden absolute left-0 top-full mt-1 w-60 rounded-xl border border-[var(--border-color)] p-1.5 shadow-2xl z-50 text-xs">
+                    <button type="button" id="project-hub-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="folder-kanban" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Projects…</span></span>
                     </button>
-                    <button type="button" class="theme-option-btn w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[var(--element-bg)] transition-colors text-left" data-theme-id="white-mode">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3.5 h-3.5 rounded-full bg-[#f8f9fa] border border-[#ccc] shrink-0"></span>
-                            <span class="font-medium">White Mode</span>
-                        </div>
-                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 theme-check hidden"></i>
+                    <button type="button" id="menu-new-sequence-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="clapperboard" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>New Sequence…</span></span>
                     </button>
-                    <button type="button" class="theme-option-btn w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[var(--element-bg)] transition-colors text-left" data-theme-id="purple-mode">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3.5 h-3.5 rounded-full bg-[#2c184d] border border-[#a855f7] shrink-0"></span>
-                            <span class="font-medium">Purple-ish Mode</span>
-                        </div>
-                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 theme-check hidden"></i>
+                    <button type="button" id="menu-rename-project-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="pencil" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Rename Project…</span></span>
                     </button>
-                    <button type="button" class="theme-option-btn w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[var(--element-bg)] transition-colors text-left" data-theme-id="github-dark">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3.5 h-3.5 rounded-full bg-[#0d1117] border border-[#30363d] shrink-0"></span>
-                            <span class="font-medium">GitHub Dark Mode</span>
-                        </div>
-                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 theme-check hidden"></i>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" id="menu-import-media-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="plus" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Import Media or Fonts…</span></span>
+                    </button>
+                    <button type="button" id="header-export-proj-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="archive" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Save Project (.hyperproj)</span></span>
+                    </button>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" id="export-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left font-medium cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="download" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Export Video…</span></span>
                     </button>
                 </div>
             </div>
 
-            <!-- Fullscreen Toggle -->
-            <div class="icon-btn" id="fullscreen-btn" title="Toggle Fullscreen"><i data-lucide="maximize"></i></div>
-            <div class="w-px h-6 bg-[var(--border-color)] mx-1"></div>
-            <!-- Actions -->
-            <div class="icon-btn" id="settings-btn" title="Settings"><i data-lucide="settings"></i></div>
-            <div class="icon-btn" title="Open Project"><i data-lucide="folder-open"></i></div>
-            <div class="icon-btn" id="export-btn" title="Export Video"><i data-lucide="download"></i></div>
-            <div class="icon-btn bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90">
-                <i data-lucide="share" class="stroke-[2]"></i>
+            <!-- Edit Menu -->
+            <div class="relative menubar-item" data-menu="edit">
+                <button type="button" class="menubar-trigger px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-main)] hover:bg-[var(--element-bg)] transition-colors cursor-pointer">Edit</button>
+                <div class="menubar-dropdown hidden absolute left-0 top-full mt-1 w-60 rounded-xl border border-[var(--border-color)] p-1.5 shadow-2xl z-50 text-xs">
+                    <button type="button" id="menu-undo-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Undo</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">Ctrl+Z</span>
+                    </button>
+                    <button type="button" id="menu-redo-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Redo</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">Ctrl+Y</span>
+                    </button>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" id="menu-split-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Split at Playhead</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">S</span>
+                    </button>
+                    <button type="button" id="menu-split-audio-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Split Audio</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">E</span>
+                    </button>
+                    <button type="button" id="menu-add-text-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Add Text Layer</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">T</span>
+                    </button>
+                    <button type="button" id="menu-toggle-snap-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span>Toggle Snapping</span>
+                        <span class="text-[11px] font-mono text-[var(--text-muted)]">N</span>
+                    </button>
+                </div>
             </div>
-        </div>
+
+            <!-- Window Menu -->
+            <div class="relative menubar-item" data-menu="window">
+                <button type="button" class="menubar-trigger px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-main)] hover:bg-[var(--element-bg)] transition-colors cursor-pointer">Window</button>
+                <div class="menubar-dropdown hidden absolute left-0 top-full mt-1 w-56 rounded-xl border border-[var(--border-color)] p-1.5 shadow-2xl z-50 text-xs">
+                    <div class="px-2.5 py-1 text-[11px] text-[var(--text-muted)]">Workspace</div>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-workspace-menu="assembly">
+                        <span>Assembly</span>
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 workspace-menu-check hidden pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-workspace-menu="editing">
+                        <span>Editing</span>
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 workspace-menu-check hidden pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-workspace-menu="effects">
+                        <span>Effects</span>
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 workspace-menu-check hidden pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-workspace-menu="text">
+                        <span>Text</span>
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 workspace-menu-check hidden pointer-events-none"></i>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-workspace-menu="export">
+                        <span>Export</span>
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 workspace-menu-check hidden pointer-events-none"></i>
+                    </button>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <div class="px-2.5 py-1 text-[11px] text-[var(--text-muted)]">Panels</div>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-panel-tab="properties">
+                        <span>Inspector</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-panel-tab="text">
+                        <span>Text & Fonts</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-panel-tab="vfx">
+                        <span>Effects</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-panel-tab="agent">
+                        <span>AI Assistant</span>
+                    </button>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" id="menu-reset-panels-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i data-lucide="layout-panel-left" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Reset Panel Sizes</span></span>
+                    </button>
+                    <button type="button" id="fullscreen-btn" class="menubar-action w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <span class="flex items-center gap-2"><i id="fullscreen-menu-icon" data-lucide="maximize" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span id="fullscreen-menu-label">Enter Fullscreen</span></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Settings Menu -->
+            <div class="relative menubar-item" data-menu="settings">
+                <button type="button" class="menubar-trigger px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-main)] hover:bg-[var(--element-bg)] transition-colors cursor-pointer">Settings</button>
+                <div class="menubar-dropdown hidden absolute left-0 top-full mt-1 w-56 rounded-xl border border-[var(--border-color)] p-1.5 shadow-2xl z-50 text-xs">
+                    <button type="button" id="settings-btn" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="project-tab">
+                        <i data-lucide="monitor" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Canvas & Dimensions…</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="export-tab">
+                        <i data-lucide="film" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Export & Encoding…</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="audio-tab">
+                        <i data-lucide="volume-2" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Audio Output…</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="theme-tab">
+                        <i data-lucide="palette" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Appearance…</span>
+                    </button>
+                    <button type="button" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="account-tab">
+                        <i data-lucide="user" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Account…</span>
+                    </button>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" id="menu-seq-settings-btn" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Sequence Settings…</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Help Menu -->
+            <div class="relative menubar-item" data-menu="help">
+                <button type="button" class="menubar-trigger px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-main)] hover:bg-[var(--element-bg)] transition-colors cursor-pointer">Help</button>
+                <div class="menubar-dropdown hidden absolute left-0 top-full mt-1 w-52 rounded-xl border border-[var(--border-color)] p-1.5 shadow-2xl z-50 text-xs">
+                    <a href="/docs/" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <i data-lucide="book-open" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Documentation</span>
+                    </a>
+                    <a href="/forum/" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer">
+                        <i data-lucide="messages-square" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Community Forum</span>
+                    </a>
+                    <div class="my-1 border-t border-[var(--border-color)]"></div>
+                    <button type="button" class="menubar-action w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left cursor-pointer" data-settings-tab="shortcuts-tab">
+                        <i data-lucide="keyboard" class="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none"></i><span>Keyboard Shortcuts…</span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Center: Project Name Only -->
+        <button type="button" id="header-project-name-btn" class="px-2.5 py-1 rounded-md hover:bg-[var(--element-bg)] transition-colors cursor-pointer min-w-0 max-w-[200px] sm:max-w-[260px] justify-self-center" title="Rename project">
+            <span id="header-project-name" class="font-medium text-xs text-[var(--text-main)] truncate block">Project 1</span>
+        </button>
+
+        <!-- Right: Balanced Empty Spacer -->
+        <div class="hidden md:block"></div>
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+    <main id="studio-main-workspace" class="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden px-2 pt-2 gap-0">
         
-        <!-- Left Panel: Media Bin (Hidden on Portrait Mobile) -->
-        <aside class="hidden md:flex w-64 bg-[#242424] border-r border-[#333333] flex-col shrink-0">
-            <div class="h-10 border-b border-[#333333] flex items-center px-4 justify-between text-[#a3a3a3] text-xs font-semibold uppercase tracking-wider">
-                <i data-lucide="layout-grid" class="w-4 h-4"></i>
-                <div class="flex gap-2">
-                    <i data-lucide="plus" class="w-4 h-4 cursor-pointer hover:text-[#f5f5f5]" id="addNewMediaButton"></i>
-                    <i data-lucide="search" class="w-4 h-4 cursor-pointer hover:text-[#f5f5f5]"></i>
+        <!-- Left Panel: Isolated Project Media Bin -->
+        <aside id="media-bin-aside" class="hidden md:flex w-64 rounded-2xl border border-[var(--border-color)] flex-col shrink-0 overflow-hidden" style="min-width: 190px; max-width: 460px;">
+            <div class="h-10 border-b border-[var(--border-color)] flex items-center px-3.5 justify-between text-[var(--text-muted)] text-xs font-semibold shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[var(--text-main)]">Media</span>
+                    <span id="media-bin-count" class="text-[11px] font-normal tabular-nums text-[var(--text-muted)]">0 items</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <i data-lucide="layout-grid" id="media-layout-toggle-btn" class="w-4 h-4 cursor-pointer hover:text-[var(--text-main)] transition-colors" role="button" tabindex="0" title="Switch View"></i>
+                    <i data-lucide="plus" class="w-4 h-4 cursor-pointer hover:text-[var(--text-main)]" id="addNewMediaButton" title="Import Media or Fonts"></i>
+                    <i data-lucide="search" class="w-4 h-4 cursor-pointer hover:text-[var(--text-main)]" id="mediaSearchToggleBtn" title="Filter Media"></i>
                 </div>
             </div>
-            <div class="p-2 grid grid-cols-2 gap-2 overflow-y-auto" id="mediaItemContainer">
+            <!-- Expandable Search & Orientation Filter Bar -->
+            <div id="media-search-bar" class="hidden border-b border-[var(--border-color)] p-2.5 space-y-2 bg-[var(--panel-bg)] shrink-0">
+                <div class="relative flex items-center">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 pointer-events-none"></i>
+                    <input type="text" id="media-search-input" placeholder="Search media..." class="w-full pl-8 pr-6 py-1.5 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]">
+                    <button type="button" id="media-search-clear-btn" class="hidden absolute right-2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Clear">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+                <div class="flex items-center gap-1 p-0.5 bg-[var(--bg-main)] rounded-xl border border-[var(--border-color)]" id="media-orientation-filters">
+                    <button type="button" class="media-ori-btn flex-1 px-1.5 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-ori="all">All</button>
+                    <button type="button" class="media-ori-btn flex-1 px-1.5 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1" data-ori="landscape">
+                        <i data-lucide="rectangle-horizontal" class="w-3 h-3 pointer-events-none"></i>
+                        <span>Wide</span>
+                    </button>
+                    <button type="button" class="media-ori-btn flex-1 px-1.5 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1" data-ori="portrait">
+                        <i data-lucide="rectangle-vertical" class="w-3 h-3 pointer-events-none"></i>
+                        <span>Tall</span>
+                    </button>
+                    <button type="button" class="media-ori-btn flex-1 px-1.5 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1" data-ori="square">
+                        <i data-lucide="square" class="w-3 h-3 pointer-events-none"></i>
+                        <span>1:1</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-1 p-0.5 bg-[var(--bg-main)] rounded-xl border border-[var(--border-color)]" id="media-type-filters">
+                    <button type="button" class="media-type-btn flex-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-type="all">All</button>
+                    <button type="button" class="media-type-btn flex-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-type="video">Video</button>
+                    <button type="button" class="media-type-btn flex-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-type="image">Image</button>
+                    <button type="button" class="media-type-btn flex-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-type="audio">Audio</button>
+                    <button type="button" class="media-type-btn flex-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap" data-type="font">Font</button>
+                </div>
+            </div>
+            <div class="p-2.5 grid grid-cols-2 gap-2 overflow-y-auto flex-1 content-start" id="mediaItemContainer">
 
             </div>
         </aside>
 
-        <!-- Center: Video Preview -->
-        <section class="flex-1 bg-[#1a1a1a] flex flex-col relative border-b border-[#333333] md:border-b-0 min-w-0 min-h-0">
+        <!-- Vertical Splitter: Media Bin <-> Preview -->
+        <div id="splitter-media" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Media Bin" title="Drag to resize · Double-click to reset" class="hidden md:flex items-center justify-center w-2 shrink-0 cursor-col-resize group select-none touch-none">
+            <div class="splitter-bar w-0.5 h-8 rounded-full bg-[var(--border-color)] group-hover:bg-[var(--accent-bg)] group-hover:h-14 transition-all pointer-events-none"></div>
+        </div>
+
+        <!-- Center: Program Monitor -->
+        <section id="preview-section" class="flex-1 rounded-2xl border border-[var(--border-color)] flex flex-col relative min-w-0 min-h-0 overflow-hidden">
             <!-- Video Player Area -->
-            <div id="preview-wrapper" class="flex-1 p-2 md:p-6 flex items-center justify-center min-h-0 overflow-hidden relative">
-                <div id="preview-box" class="bg-[#0a0a0a] border border-[#333333] flex items-center justify-center relative overflow-hidden shadow-xl transition-all duration-75 touch-none">
+            <div id="preview-wrapper" class="flex-1 p-3 md:p-5 flex items-center justify-center min-h-0 overflow-hidden relative">
+                <div id="preview-box" class="bg-[#0a0a0a] border border-[var(--border-color)] rounded-xl flex items-center justify-center relative overflow-hidden transition-all duration-75 touch-none">
                     <canvas id="preview-canvas" class="w-full h-full block pointer-events-none"></canvas>
                 </div>
             </div>
             
             <!-- Player Controls -->
-            <div class="h-12 bg-[#242424] border-t border-[#333333] flex items-center justify-between px-4 shrink-0">
-                <div id="player-time-current" class="text-xs font-mono text-[#a3a3a3]">00:00:00:00</div>
-                <div class="flex items-center gap-3">
-                    <button id="btn-skip-back" class="p-1 cursor-pointer text-[#a3a3a3] hover:text-[#f5f5f5] transition">
-                        <i data-lucide="skip-back" class="w-5 h-5 pointer-events-none"></i>
+            <div class="h-11 border-t border-[var(--border-color)] flex items-center justify-between px-4 shrink-0">
+                <div id="player-time-current" class="text-xs font-mono tabular-nums text-[var(--text-muted)]">00:00:00:00</div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-skip-back" class="p-1.5 rounded-lg cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] transition">
+                        <i data-lucide="skip-back" class="w-4 h-4 pointer-events-none"></i>
                     </button>
-                    <button id="btn-play-pause" class="p-1 cursor-pointer text-[#f5f5f5] hover:text-white transition">
-                        <i data-lucide="play" class="w-6 h-6 pointer-events-none"></i>
+                    <button type="button" id="btn-play-pause" class="p-1.5 rounded-lg cursor-pointer text-[var(--text-main)] hover:bg-[var(--element-bg)] transition">
+                        <i data-lucide="play" class="w-5 h-5 pointer-events-none"></i>
                     </button>
-                    <button id="btn-skip-forward" class="p-1 cursor-pointer text-[#a3a3a3] hover:text-[#f5f5f5] transition">
-                        <i data-lucide="skip-forward" class="w-5 h-5 pointer-events-none"></i>
+                    <button type="button" id="btn-skip-forward" class="p-1.5 rounded-lg cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] transition">
+                        <i data-lucide="skip-forward" class="w-4 h-4 pointer-events-none"></i>
                     </button>
                 </div>
-                <div id="player-time-total" class="text-xs font-mono text-[#a3a3a3]">00:00:00:00</div>
+                <div id="player-time-total" class="text-xs font-mono tabular-nums text-[var(--text-muted)]">00:00:00:00</div>
             </div>
         </section>
 
-        <!-- Right Panel: Properties (Hidden on Portrait Mobile) -->
-        <aside class="hidden md:flex w-72 bg-[#242424] border-l border-[#333333] flex-col shrink-0">
-            <div class="h-10 border-b border-[#333333] flex items-center px-4 gap-4 text-[#a3a3a3] text-xs font-semibold uppercase tracking-wider">
-                <div class="text-[#f5f5f5] cursor-pointer"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i></div>
-                <div class="cursor-pointer hover:text-[#f5f5f5]"><i data-lucide="type" class="w-4 h-4"></i></div>
-                <div class="cursor-pointer hover:text-[#f5f5f5]"><i data-lucide="sparkles" class="w-4 h-4"></i></div>
+        <!-- Vertical Splitter: Preview <-> Right Panel -->
+        <div id="splitter-inspector" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Inspector Panel" title="Drag to resize · Double-click to reset" class="hidden md:flex items-center justify-center w-2 shrink-0 cursor-col-resize group select-none touch-none">
+            <div class="splitter-bar w-0.5 h-8 rounded-full bg-[var(--border-color)] group-hover:bg-[var(--accent-bg)] group-hover:h-14 transition-all pointer-events-none"></div>
+        </div>
+
+        <!-- Right Panel: Inspector (Properties, Text, Effects, Agent, Export) -->
+        <aside id="right-inspector-aside" class="hidden md:flex w-72 rounded-2xl border border-[var(--border-color)] flex-col shrink-0 overflow-hidden" style="min-width: 240px; max-width: 520px;">
+            <div class="h-10 border-b border-[var(--border-color)] flex items-center px-2.5 gap-0.5 text-[11px] font-medium shrink-0 overflow-x-auto">
+                <button type="button" id="right-tab-properties" class="right-panel-tab flex items-center gap-1 px-2 py-1 rounded-lg text-[var(--text-main)] bg-[var(--element-bg)] cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Properties">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>Inspector</span>
+                </button>
+                <button type="button" id="right-tab-text" class="right-panel-tab flex items-center gap-1 px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Text & Fonts">
+                    <i data-lucide="type" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>Text</span>
+                </button>
+                <button type="button" id="right-tab-vfx" class="right-panel-tab flex items-center gap-1 px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Effects">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>FX</span>
+                </button>
+                <button type="button" id="right-tab-agent" class="right-panel-tab flex items-center gap-1 px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap shrink-0" title="AI Assistant">
+                    <i data-lucide="wand-sparkles" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>Agent</span>
+                </button>
+                <button type="button" id="right-tab-export" class="right-panel-tab flex items-center gap-1 px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap shrink-0 ml-auto" title="Export">
+                    <i data-lucide="share" class="w-3.5 h-3.5 pointer-events-none"></i>
+                </button>
             </div>
-            <div id="properties-panel-content" class="flex-1 p-4 flex flex-col gap-6 overflow-y-auto">
-                <div class="text-xs text-[#a3a3a3] text-center mt-4">Select a clip to view properties.</div>
+            <div id="properties-panel-content" class="flex-1 p-4 flex flex-col gap-5 overflow-y-auto">
+                <div class="text-xs text-[var(--text-muted)] text-center mt-6">Select a clip</div>
             </div>
+            <div id="text-panel-content" class="hidden flex-1 p-4 flex flex-col gap-5 overflow-y-auto">
+                <!-- Place Text Section -->
+                <div class="space-y-2.5 pb-4 border-b border-[var(--border-color)]">
+                    <div class="text-xs font-semibold text-[var(--text-main)]">Text Layer</div>
+                    <textarea id="quick-text-input" rows="2" placeholder="Enter text..." class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] resize-none focus:outline-none focus:border-[var(--border-hover)]">Headline Text</textarea>
+                    <button type="button" id="place-text-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-semibold cursor-pointer transition-opacity">
+                        <i data-lucide="type" class="w-3.5 h-3.5 pointer-events-none"></i>
+                        <span>Add Text</span>
+                    </button>
+                    <div class="grid grid-cols-2 gap-1.5 pt-1" id="text-presets-grid">
+                        <!-- Populated from TextEngine.TEXT_PRESETS -->
+                    </div>
+                </div>
+
+                <!-- Import Any Font Section -->
+                <div class="space-y-3 pb-4 border-b border-[var(--border-color)]">
+                    <div class="text-xs font-semibold text-[var(--text-main)]">Fonts</div>
+                    <button type="button" id="import-font-file-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors">
+                        <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400 pointer-events-none"></i>
+                        <span>Upload Font</span>
+                    </button>
+                    <div class="space-y-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="import-font-url-input" placeholder="Google Font or URL..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]">
+                            <button type="button" id="import-font-url-btn" class="px-3 py-1.5 rounded-xl bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer shrink-0">Load</button>
+                        </div>
+                        <div id="import-font-status" class="hidden text-[11px]"></div>
+                    </div>
+                </div>
+
+                <!-- Installed Fonts List -->
+                <div class="space-y-2 flex-1 min-h-0 flex flex-col">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-[var(--text-main)]">Project Fonts</span>
+                        <span id="fonts-count-label" class="text-[11px] font-mono tabular-nums text-[var(--text-muted)]"></span>
+                    </div>
+                    <div id="fonts-library-list" class="divide-y divide-[var(--border-color)] border border-[var(--border-color)] rounded-xl overflow-y-auto max-h-60 bg-[var(--bg-main)]">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+            <div id="vfx-panel-content" class="hidden flex-1 p-4 flex flex-col gap-3 overflow-y-auto">
+                <div class="text-xs font-semibold text-[var(--text-main)]">Effects</div>
+                <div id="right-vfx-presets-grid" class="grid grid-cols-2 gap-2">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+            <div id="export-panel-content" class="hidden flex-1 p-4 flex flex-col gap-4 overflow-y-auto">
+                <div class="text-xs font-semibold text-[var(--text-main)]">Render Sequence</div>
+                <div class="rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] divide-y divide-[var(--border-color)] text-xs">
+                    <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                        <span class="text-[var(--text-muted)]">Sequence</span>
+                        <span id="export-panel-seq-name" class="font-medium text-[var(--text-main)] truncate">Sequence 1</span>
+                    </div>
+                    <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                        <span class="text-[var(--text-muted)]">Canvas</span>
+                        <span id="export-panel-resolution" class="font-mono tabular-nums text-[var(--text-main)]">1920×1080 · 30 fps</span>
+                    </div>
+                    <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                        <span class="text-[var(--text-muted)]">Duration</span>
+                        <span id="export-panel-duration" class="font-mono tabular-nums text-[var(--text-main)]">00:00</span>
+                    </div>
+                    <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                        <span class="text-[var(--text-muted)]">Output</span>
+                        <span id="export-panel-format" class="font-mono tabular-nums text-[var(--text-main)]">MP4 · H264</span>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2 pt-1">
+                    <button type="button" id="export-workspace-render-btn" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-semibold cursor-pointer transition-opacity">
+                        <i data-lucide="download" class="w-4 h-4 pointer-events-none"></i>
+                        <span>Export Video</span>
+                    </button>
+                    <button type="button" id="export-workspace-settings-btn" class="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5 pointer-events-none"></i>
+                        <span>Format & Codec Settings</span>
+                    </button>
+                </div>
+            </div>
+            <div id="agent-panel-content" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden"></div>
         </aside>
     </main>
 
-    <!-- Bottom: Timeline Scrubber Section -->
-    <section class="h-1/3 md:h-[40%] bg-[#242424] border-t border-[#333333] flex flex-col shrink-0 min-h-[200px]">
-        <!-- Timeline Toolbar -->
-        <div class="h-10 bg-[#1a1a1a] border-b border-[#333333] flex items-center px-4 justify-between shrink-0">
-            <div class="flex items-center gap-1">
-                <!-- Tool icons (Hidden on mobile) -->
-                <div class="hidden md:flex items-center gap-1">
-                    <div class="icon-btn active"><i data-lucide="mouse-pointer-2" class="w-4 h-4"></i></div>
-                    <button type="button" id="split-tool-btn" class="icon-btn cursor-pointer" title="Split Block at Playhead (S)"><i data-lucide="scissors" class="w-4 h-4"></i></button>
-                    <button type="button" id="split-audio-btn" class="icon-btn cursor-pointer opacity-40" title="Split Audio from Selected Video (E)" disabled><i data-lucide="audio-lines" class="w-4 h-4"></i></button>
-                    <button type="button" id="snap-toggle-btn" class="icon-btn active cursor-pointer" title="Toggle Timeline Snapping (N)"><i data-lucide="magnet" class="w-4 h-4"></i></button>
-                    
-                    <div class="w-px h-5 bg-[#333333] mx-1"></div>
+    <!-- Horizontal Splitter: Workspace <-> Timeline -->
+    <div id="splitter-timeline" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize Timeline" title="Drag to resize · Double-click to reset" class="h-2 w-full flex items-center justify-center cursor-row-resize group shrink-0 select-none touch-none px-2">
+        <div class="splitter-bar h-0.5 w-12 rounded-full bg-[var(--border-color)] group-hover:bg-[var(--accent-bg)] group-hover:w-20 transition-all pointer-events-none"></div>
+    </div>
+
+    <!-- Bottom: Multi-Sequence Timeline Container -->
+    <div id="timeline-container" class="px-2 pb-2 shrink-0 h-[38%] md:h-[42%] min-h-[180px] flex flex-col">
+        <section id="timeline-section" class="flex-1 rounded-2xl border border-[var(--border-color)] flex flex-col overflow-hidden">
+            <!-- Sequence Tabs Bar -->
+            <div id="sequence-tabs-bar" class="h-10 border-b border-[var(--border-color)] flex items-center justify-between px-3 gap-2 shrink-0 bg-[var(--header-bg)]">
+                <div id="sequence-tabs-list" class="flex items-center gap-1.5 overflow-x-auto flex-1 py-1">
+                    <!-- Dynamic Sequence Tabs -->
                 </div>
+                <button type="button" id="add-sequence-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors whitespace-nowrap shrink-0" title="New Sequence">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>New Sequence</span>
+                </button>
+            </div>
 
-                <!-- History (Visible on all devices) -->
-                <button type="button" id="undo-btn" class="icon-btn cursor-pointer" title="Undo (Ctrl+Z)"><i data-lucide="undo" class="w-4 h-4"></i></button>
-                <button type="button" id="redo-btn" class="icon-btn cursor-pointer" title="Redo (Ctrl+Y)"><i data-lucide="redo" class="w-4 h-4"></i></button>
-
-                <div class="w-px h-5 bg-[#333333] mx-1"></div>
-
-                <!-- Timeline Move Controls (Left / Right) -->
+            <!-- Timeline Toolbar -->
+            <div class="h-10 border-b border-[var(--border-color)] flex items-center px-3 justify-between shrink-0">
                 <div class="flex items-center gap-1">
-                    <button type="button" id="timeline-move-left-btn" class="icon-btn text-[#a3a3a3] hover:text-[#f5f5f5] cursor-pointer" title="Move Timeline Left (Left Arrow)">
-                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
-                    </button>
-                    <button type="button" id="timeline-move-right-btn" class="icon-btn text-[#a3a3a3] hover:text-[#f5f5f5] cursor-pointer" title="Move Timeline Right (Right Arrow)">
-                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                    </button>
-                </div>
-            </div>
-            
-            <div class="flex items-center gap-2 select-none">
-                <button type="button" id="zoom-out-btn" class="icon-btn text-[#a3a3a3] hover:text-[#f5f5f5] cursor-pointer" title="Zoom Out">
-                    <i data-lucide="zoom-out" class="w-4 h-4"></i>
-                </button>
-                <div id="zoom-slider-bg" class="w-24 h-2 bg-[#2e2e2e] border border-[#333333] rounded-full overflow-hidden cursor-pointer relative flex items-center">
-                    <div id="zoom-slider-fill" class="h-full bg-[#f5f5f5] rounded-full transition-all duration-75" style="width: 20%;"></div>
-                </div>
-                <button type="button" id="zoom-in-btn" class="icon-btn text-[#a3a3a3] hover:text-[#f5f5f5] cursor-pointer" title="Zoom In">
-                    <i data-lucide="zoom-in" class="w-4 h-4"></i>
-                </button>
-                <span id="zoom-display" class="font-mono text-xs text-[#a3a3a3] min-w-[36px] text-right">100%</span>
-            </div>
-        </div>
+                    <!-- Tool icons (Hidden on mobile) -->
+                    <div class="hidden md:flex items-center gap-1">
+                        <div class="icon-btn active"><i data-lucide="mouse-pointer-2" class="w-4 h-4"></i></div>
+                        <button type="button" id="add-text-tool-btn" class="icon-btn cursor-pointer" title="Add Text (T)"><i data-lucide="type" class="w-4 h-4"></i></button>
+                        <button type="button" id="split-tool-btn" class="icon-btn cursor-pointer" title="Split (S)"><i data-lucide="scissors" class="w-4 h-4"></i></button>
+                        <button type="button" id="split-audio-btn" class="icon-btn cursor-pointer opacity-40" title="Detach Audio (E)" disabled><i data-lucide="audio-lines" class="w-4 h-4"></i></button>
+                        <button type="button" id="snap-toggle-btn" class="icon-btn active cursor-pointer" title="Snapping (N)"><i data-lucide="magnet" class="w-4 h-4"></i></button>
+                        
+                        <div class="w-px h-5 bg-[var(--border-color)] mx-1"></div>
+                    </div>
 
-        <!-- Canvas Timeline Container -->
-        <div id="timeline-canvas-container" class="flex-1 relative w-full h-full bg-[#1a1a1a] overflow-hidden">
-            <!-- Left Header for tracks -->
-            <div id="track-headers-container" class="absolute left-0 top-0 bottom-0 w-24 bg-[#242424] border-r border-[#333333] z-10 flex flex-col text-xs text-[#a3a3a3] select-none overflow-hidden">
-                <div class="h-8 border-b border-[#333333] shrink-0"></div> <!-- Time ruler spacer -->
-                <div id="track-headers-list" class="flex flex-col flex-1 overflow-y-auto">
-                    <!-- Dynamic Track Headers -->
+                    <!-- History (Visible on all devices) -->
+                    <button type="button" id="undo-btn" class="icon-btn cursor-pointer" title="Undo"><i data-lucide="undo" class="w-4 h-4"></i></button>
+                    <button type="button" id="redo-btn" class="icon-btn cursor-pointer" title="Redo"><i data-lucide="redo" class="w-4 h-4"></i></button>
+
+                    <div class="w-px h-5 bg-[var(--border-color)] mx-1"></div>
+
+                    <!-- Timeline Move Controls (Left / Right) -->
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="timeline-move-left-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Scroll Left">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" id="timeline-move-right-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Scroll Right">
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-2 select-none">
+                    <button type="button" id="zoom-out-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Zoom Out">
+                        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                    </button>
+                    <div id="zoom-slider-bg" class="w-24 h-2 bg-[var(--element-bg)] border border-[var(--border-color)] rounded-full overflow-hidden cursor-pointer relative flex items-center">
+                        <div id="zoom-slider-fill" class="h-full bg-[var(--text-main)] rounded-full transition-all duration-75" style="width: 20%;"></div>
+                    </div>
+                    <button type="button" id="zoom-in-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Zoom In">
+                        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                    </button>
+                    <span id="zoom-display" class="font-mono tabular-nums text-xs text-[var(--text-muted)] min-w-[38px] text-right">100%</span>
                 </div>
             </div>
-            <!-- Canvas Object -->
-            <canvas id="timeline-canvas" class="absolute top-0 left-0 w-full h-full cursor-default"></canvas>
-        </div>
-    </section>
+
+            <!-- Canvas Timeline Container -->
+            <div id="timeline-canvas-container" class="flex-1 relative w-full h-full bg-[var(--bg-main)] overflow-hidden">
+                <!-- Left Header for tracks -->
+                <div id="track-headers-container" class="absolute left-0 top-0 bottom-0 w-24 border-r border-[var(--border-color)] z-10 flex flex-col text-xs text-[var(--text-muted)] select-none overflow-hidden">
+                    <div class="h-8 border-b border-[var(--border-color)] shrink-0"></div> <!-- Time ruler spacer -->
+                    <div id="track-headers-list" class="flex flex-col flex-1 overflow-y-auto">
+                        <!-- Dynamic Track Headers -->
+                    </div>
+                </div>
+                <!-- Canvas Object -->
+                <canvas id="timeline-canvas" class="absolute top-0 left-0 w-full h-full cursor-default"></canvas>
+            </div>
+        </section>
+    </div>
 
     <!-- Track Action Context Menu Popup -->
     <div id="track-context-menu" class="hidden fixed z-50 bg-[#242424] border border-[#333333] rounded-md p-1.5 flex flex-col min-w-[150px] text-xs text-[#f5f5f5] select-none">
@@ -500,10 +770,15 @@
             <!-- Modal Body -->
             <div class="flex-1 p-4 overflow-y-auto space-y-4">
                 <div id="modal-media-section" class="space-y-4">
-                    <!-- Upload New Media Button -->
-                    <div>
-                        <button type="button" id="media-selector-upload-btn" class="w-full h-14 border-2 border-dashed border-[#444444] hover:border-[#f5f5f5] hover:bg-[#2e2e2e] rounded-lg flex items-center justify-center text-[#a3a3a3] hover:text-[#f5f5f5] transition-all cursor-pointer">
-                            <i data-lucide="upload" class="w-6 h-6 text-emerald-400"></i>
+                    <!-- Quick Actions Row: Upload Media + Place Text -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="media-selector-upload-btn" class="col-span-2 h-14 border-2 border-dashed border-[#444444] hover:border-[#f5f5f5] hover:bg-[#2e2e2e] rounded-lg flex items-center justify-center gap-2 text-xs font-medium text-[#a3a3a3] hover:text-[#f5f5f5] transition-all cursor-pointer">
+                            <i data-lucide="upload" class="w-5 h-5 text-emerald-400"></i>
+                            <span>Upload Media</span>
+                        </button>
+                        <button type="button" id="media-selector-add-text-btn" class="h-14 border border-[#444444] hover:border-[#f5f5f5] bg-[#2e2e2e] hover:bg-[#383838] rounded-lg flex flex-col items-center justify-center gap-1 text-xs font-medium text-[#f5f5f5] transition-all cursor-pointer">
+                            <i data-lucide="type" class="w-4 h-4 text-pink-400"></i>
+                            <span>Add Text</span>
                         </button>
                     </div>
 
@@ -532,24 +807,28 @@
 
         // --- Fullscreen API Implementation ---
         const fullscreenBtn = document.getElementById('fullscreen-btn');
-        const maximizeIcon = '<i data-lucide="maximize"></i>';
-        const minimizeIcon = '<i data-lucide="minimize"></i>';
+        const fullscreenLabel = document.getElementById('fullscreen-menu-label');
 
-        fullscreenBtn.addEventListener('click', () => {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(err => {
-                    console.error(`Error attempting to enable fullscreen: ${err.message}`);
-                });
-            } else {
-                document.exitFullscreen();
-            }
-        });
+        if (fullscreenBtn) {
+            fullscreenBtn.addEventListener('click', () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => {
+                        console.error(`Error attempting to enable fullscreen: ${err.message}`);
+                    });
+                } else {
+                    document.exitFullscreen();
+                }
+            });
+        }
 
         document.addEventListener('fullscreenchange', () => {
-            if (document.fullscreenElement) {
-                fullscreenBtn.innerHTML = minimizeIcon;
-            } else {
-                fullscreenBtn.innerHTML = maximizeIcon;
+            const isFs = Boolean(document.fullscreenElement);
+            if (fullscreenLabel) {
+                fullscreenLabel.textContent = isFs ? 'Exit Fullscreen' : 'Enter Fullscreen';
+            }
+            const iconEl = document.getElementById('fullscreen-menu-icon');
+            if (iconEl) {
+                iconEl.setAttribute('data-lucide', isFs ? 'minimize' : 'maximize');
             }
             if (window.lucide) window.lucide.createIcons();
         });
@@ -658,6 +937,7 @@
                 state.undoStack.shift();
             }
             state.redoStack = [];
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
 
         function performUndo() {
@@ -669,6 +949,7 @@
                 state.selectedKeyframe = null;
                 state.isDirty = true;
                 if (typeof updateToolbarActionStates === 'function') updateToolbarActionStates();
+                if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
             }
         }
 
@@ -681,6 +962,7 @@
                 state.selectedKeyframe = null;
                 state.isDirty = true;
                 if (typeof updateToolbarActionStates === 'function') updateToolbarActionStates();
+                if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
             }
         }
 
@@ -707,7 +989,9 @@
             }
             updateZoomUI();
             state.isDirty = true;
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
+        window.updateZoomUI = updateZoomUI;
 
         function initZoomState() {
             try {
@@ -782,15 +1066,19 @@
 
             let currentVideo = videoCount;
             let currentAudio = 1;
+            let currentVfx = 1;
 
             state.tracks.forEach(t => {
                 if (t.type === 'video') {
                     t.name = `V${currentVideo--}`;
+                } else if (t.type === 'vfx') {
+                    t.name = `FX${currentVfx++}`;
                 } else {
                     t.name = `A${currentAudio++}`;
                 }
             });
         }
+        window.updateTrackNames = updateTrackNames;
 
         function showTrackContextMenu(clientX, clientY, trackIndex) {
             currentContextTrackIndex = trackIndex;
@@ -916,10 +1204,11 @@
                 list.appendChild(item);
             });
 
-            if (window.lucide) {
+                if (window.lucide) {
                 window.lucide.createIcons();
             }
         }
+        window.renderTrackHeaders = renderTrackHeaders;
 
         // Context Menu Action Listeners
         const addTrackBtn = document.getElementById('track-menu-add-track');
@@ -936,10 +1225,7 @@
                 name: ''
             };
 
-            // Let's just add below the current context track, or at 0 if none.
             let insertIndex = state.tracks.length > 0 ? currentContextTrackIndex + 1 : 0;
-            
-            // If clicking below all tracks, append
             if (currentContextTrackIndex === state.tracks.length) {
                 insertIndex = state.tracks.length;
             }
@@ -956,6 +1242,7 @@
             renderTrackHeaders();
             hideTrackContextMenu();
             state.isDirty = true;
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
 
         if (addTrackBtn) {
@@ -969,8 +1256,6 @@
 
         if (addVfxTrackBtn) {
             addVfxTrackBtn.addEventListener('click', () => {
-                // Usually we want VFX tracks at the top, but we'll let the user place them anywhere.
-                // The renderer will render all VFX blocks ON TOP of all video blocks regardless of track order.
                 createNewTrack('vfx');
             });
         }
@@ -995,6 +1280,7 @@
                 renderTrackHeaders();
                 hideTrackContextMenu();
                 state.isDirty = true;
+                if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
             });
         }
 
@@ -1020,10 +1306,11 @@
         function updatePlayPauseUI() {
             const playBtn = document.getElementById('btn-play-pause');
             if (playBtn) {
-                playBtn.innerHTML = `<i data-lucide="${state.isPlaying ? 'pause' : 'play'}" class="w-6 h-6 pointer-events-none"></i>`;
+                playBtn.innerHTML = `<i data-lucide="${state.isPlaying ? 'pause' : 'play'}" class="w-5 h-5 pointer-events-none"></i>`;
                 if (window.lucide) window.lucide.createIcons();
             }
         }
+        window.updatePlayPauseUI = updatePlayPauseUI;
 
         // --- Dynamic Aspect Ratio Preview Box Sizing ---
         function updatePreviewBoxSize() {
@@ -1058,8 +1345,12 @@
                 }
             }
         }
+        window.updatePreviewBoxSize = updatePreviewBoxSize;
 
         async function loadProjectSettings() {
+            if (window.ProjectManager && window.ProjectManager.getActiveSequence()) {
+                return;
+            }
             if (typeof getSettingsFromDB === 'function') {
                 const settings = await getSettingsFromDB();
                 if (settings) {
@@ -1075,12 +1366,20 @@
 
         window.addEventListener('settingsChanged', (e) => {
             if (e.detail) {
-                state.projectWidth = parseInt(e.detail.width, 10) || 1920;
-                state.projectHeight = parseInt(e.detail.height, 10) || 1080;
-                state.canvasBg = e.detail.canvasBg || '#000000';
-                state.fps = parseFloat(e.detail.fps) || 30;
-                state.isDirty = true;
-                updatePreviewBoxSize();
+                if (e.detail._fromSettingsSave || !window.ProjectManager || !window.ProjectManager.getActiveSequence()) {
+                    state.projectWidth = parseInt(e.detail.width, 10) || 1920;
+                    state.projectHeight = parseInt(e.detail.height, 10) || 1080;
+                    state.canvasBg = e.detail.canvasBg || '#000000';
+                    state.fps = parseFloat(e.detail.fps) || 30;
+                    state.isDirty = true;
+                    updatePreviewBoxSize();
+                    if (e.detail._fromSettingsSave && typeof window.saveProjectToDB === 'function') {
+                        window.saveProjectToDB();
+                    }
+                }
+                if (window.ProjectManager && typeof window.ProjectManager.renderExportPanelSummary === 'function') {
+                    window.ProjectManager.renderExportPanelSummary();
+                }
             }
         });
 
@@ -1110,11 +1409,19 @@
                 snapBtn.classList.toggle('active', Boolean(state.snappingEnabled));
             }
         }
+        window.updateToolbarActionStates = updateToolbarActionStates;
 
         function ensureMediaTransformDefaults(block) {
-            if (!block || (block.type !== 'image' && block.type !== 'video')) return;
+            if (!block) return;
             const projW = state.projectWidth || 1920;
             const projH = state.projectHeight || 1080;
+            if (block.type === 'text') {
+                if (window.TextEngine) {
+                    window.TextEngine.ensureTextTransformDefaults(block, projW, projH);
+                }
+                return;
+            }
+            if (block.type !== 'image' && block.type !== 'video') return;
             if (block.mediaW === undefined && block.mediaElement) {
                 const media = block.mediaElement;
                 const mw = block.type === 'video' ? media.videoWidth : media.naturalWidth;
@@ -1198,8 +1505,8 @@
             if (startEl) startEl.textContent = (block.x / 100).toFixed(2) + 's';
             if (durEl) durEl.textContent = (block.w / 100).toFixed(2) + 's';
 
-            // Sync transform inputs
-            if (block.type === 'image' || block.type === 'video') {
+            // Sync transform inputs (Image, Video & Text)
+            if (block.type === 'image' || block.type === 'video' || block.type === 'text') {
                 ensureMediaTransformDefaults(block);
                 const xVal = Math.round(getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0));
                 const yVal = Math.round(getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0));
@@ -1220,6 +1527,11 @@
                 setIfIdle('prop-media-opacity-num', opVal);
                 setIfIdle('prop-media-rotation-range', Math.max(-180, Math.min(180, rotVal)));
                 setIfIdle('prop-media-rotation-num', rotVal);
+
+                if (block.type === 'text') {
+                    const fSize = Math.round(getEvaluatedPropValue(block, 'fontSize', block.fontSize ?? 72));
+                    setIfIdle('prop-text-size', fSize);
+                }
             }
 
             // Sync audio volume
@@ -1390,8 +1702,105 @@
                 `;
             }
 
-            // Transform & Compositing for Image & Video
-            if (block.type === 'image' || block.type === 'video') {
+            // Text Content & Typography Properties
+            if (block.type === 'text') {
+                const fonts = window.FontManager ? window.FontManager.getAllFonts() : [{ family: 'Satoshi', label: 'Satoshi (Default)' }];
+                const curFamily = block.fontFamily || 'Satoshi';
+                const fontOpts = fonts.map((f) =>
+                    `<option value="${f.family.replace(/"/g, '&quot;')}" ${f.family === curFamily ? 'selected' : ''}>${f.label || f.family}</option>`
+                ).join('');
+                const curFontSize = Math.round(getEvaluatedPropValue(block, 'fontSize', block.fontSize ?? 72));
+                const curBgHex = rgbaToHex(block.bgColor || 'rgba(0,0,0,0.65)');
+                const curBgAlpha = getAlpha(block.bgColor || 'rgba(0,0,0,0.65)');
+                const curAlign = block.textAlign || 'center';
+
+                html += `
+                    <div class="space-y-3 pb-4 border-b border-[var(--border-color)]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Text & Typography</span>
+                            <button type="button" id="prop-import-font-btn" class="text-[11px] text-emerald-400 hover:underline cursor-pointer">+ Import Font</button>
+                        </div>
+
+                        <textarea id="prop-text-content" rows="3" class="w-full px-2.5 py-1.5 rounded text-xs border resize-y focus:outline-none">${(block.textContent || '').replace(/</g, '&lt;')}</textarea>
+
+                        <div class="space-y-1.5">
+                            <label class="text-xs text-[var(--text-muted)] block">Font Family</label>
+                            <select id="prop-text-font" class="w-full px-2 py-1.5 rounded text-xs border cursor-pointer">
+                                ${fontOpts}
+                            </select>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-xs text-[var(--text-muted)] w-14 shrink-0">Size (px)</label>
+                            <input type="number" id="prop-text-size" value="${curFontSize}" min="8" max="600" step="1" class="w-20 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                            ${buildKeyframeControlsHtml('fontSize')}
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[11px] text-[var(--text-muted)] block mb-1">Weight</label>
+                                <select id="prop-text-weight" class="w-full px-2 py-1 rounded text-xs border cursor-pointer">
+                                    <option value="400" ${block.fontWeight === '400' ? 'selected' : ''}>Regular (400)</option>
+                                    <option value="500" ${block.fontWeight === '500' ? 'selected' : ''}>Medium (500)</option>
+                                    <option value="600" ${block.fontWeight === '600' ? 'selected' : ''}>SemiBold (600)</option>
+                                    <option value="700" ${!block.fontWeight || block.fontWeight === '700' ? 'selected' : ''}>Bold (700)</option>
+                                    <option value="800" ${block.fontWeight === '800' ? 'selected' : ''}>ExtraBold (800)</option>
+                                    <option value="900" ${block.fontWeight === '900' ? 'selected' : ''}>Black (900)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[11px] text-[var(--text-muted)] block mb-1">Color</label>
+                                <input type="color" id="prop-text-color" value="${block.textColor || '#ffffff'}" class="w-full h-7 rounded border cursor-pointer">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1 p-0.5 rounded bg-[var(--bg-main)] border border-[var(--border-color)]">
+                                <button type="button" class="prop-text-align-btn px-2 py-1 rounded text-xs cursor-pointer ${curAlign === 'left' ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]' : 'text-[var(--text-muted)]'}" data-align="left" title="Align Left"><i data-lucide="align-left" class="w-3.5 h-3.5 pointer-events-none"></i></button>
+                                <button type="button" class="prop-text-align-btn px-2 py-1 rounded text-xs cursor-pointer ${curAlign === 'center' ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]' : 'text-[var(--text-muted)]'}" data-align="center" title="Align Center"><i data-lucide="align-center" class="w-3.5 h-3.5 pointer-events-none"></i></button>
+                                <button type="button" class="prop-text-align-btn px-2 py-1 rounded text-xs cursor-pointer ${curAlign === 'right' ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]' : 'text-[var(--text-muted)]'}" data-align="right" title="Align Right"><i data-lucide="align-right" class="w-3.5 h-3.5 pointer-events-none"></i></button>
+                            </div>
+                            <button type="button" id="prop-text-italic-btn" class="px-2.5 py-1 rounded text-xs font-serif italic border border-[var(--border-color)] cursor-pointer ${block.fontStyle === 'italic' ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]' : 'bg-[var(--element-bg)] text-[var(--text-muted)]'}" title="Toggle Italic">I</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[11px] text-[var(--text-muted)] block mb-1">Line Height</label>
+                                <input type="number" id="prop-text-lineheight" value="${block.lineHeight ?? 1.25}" min="0.8" max="3" step="0.05" class="w-full px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                            </div>
+                            <div>
+                                <label class="text-[11px] text-[var(--text-muted)] block mb-1">Spacing (px)</label>
+                                <input type="number" id="prop-text-letterspacing" value="${block.letterSpacing ?? 0}" min="-10" max="50" step="1" class="w-full px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                            </div>
+                        </div>
+
+                        <div class="space-y-2 pt-1 border-t border-[var(--border-color)]">
+                            <label class="flex items-center justify-between text-xs text-[var(--text-main)] cursor-pointer">
+                                <span>Background Box</span>
+                                <input type="checkbox" id="prop-text-bg-enabled" ${block.bgEnabled ? 'checked' : ''} class="accent-emerald-500 cursor-pointer">
+                            </label>
+                            <div id="prop-text-bg-controls" class="${block.bgEnabled ? '' : 'hidden'} flex items-center gap-2">
+                                <input type="color" id="prop-text-bg-color" value="${curBgHex}" class="w-9 h-7 rounded border cursor-pointer shrink-0">
+                                <input type="range" id="prop-text-bg-opacity" min="0" max="1" step="0.05" value="${curBgAlpha}" class="flex-1 accent-emerald-500 cursor-pointer">
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs text-[var(--text-muted)] shrink-0">Outline</label>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="color" id="prop-text-stroke-color" value="${block.strokeColor || '#000000'}" class="w-7 h-7 rounded border cursor-pointer">
+                                    <input type="number" id="prop-text-stroke-w" value="${block.strokeWidth ?? 0}" min="0" max="30" step="1" class="w-16 px-2 py-1 rounded text-xs font-mono tabular-nums border">
+                                </div>
+                            </div>
+                            <label class="flex items-center justify-between text-xs text-[var(--text-main)] cursor-pointer">
+                                <span>Drop Shadow</span>
+                                <input type="checkbox" id="prop-text-shadow" ${block.shadowEnabled ? 'checked' : ''} class="accent-emerald-500 cursor-pointer">
+                            </label>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Transform & Compositing for Image, Video & Text
+            if (block.type === 'image' || block.type === 'video' || block.type === 'text') {
                 const curX = Math.round(getEvaluatedPropValue(block, 'mediaX', block.mediaX ?? 0));
                 const curY = Math.round(getEvaluatedPropValue(block, 'mediaY', block.mediaY ?? 0));
                 const curW = Math.round(getEvaluatedPropValue(block, 'mediaW', block.mediaW ?? (state.projectWidth || 1920)));
@@ -1571,6 +1980,7 @@
                     state.undoStack.push(prePropChangeState);
                     if (state.undoStack.length > 50) state.undoStack.shift();
                     state.redoStack = [];
+                    if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
                 }
                 prePropChangeState = null;
             };
@@ -1593,8 +2003,186 @@
                 });
             }
 
-            // Wire Transform inputs (Image & Video)
-            if (block.type === 'image' || block.type === 'video') {
+            // Wire Text Properties
+            if (block.type === 'text') {
+                const txtArea = document.getElementById('prop-text-content');
+                if (txtArea) {
+                    txtArea.addEventListener('focus', savePreState);
+                    txtArea.addEventListener('input', () => {
+                        block.textContent = txtArea.value;
+                        const snippet = txtArea.value.trim().split('\n')[0].slice(0, 22);
+                        block.name = snippet ? `Text: ${snippet}` : 'Text Layer';
+                        state.isDirty = true;
+                    });
+                    txtArea.addEventListener('change', commitPropChange);
+                }
+
+                const fontSel = document.getElementById('prop-text-font');
+                if (fontSel) {
+                    fontSel.addEventListener('change', () => {
+                        saveHistoryState();
+                        block.fontFamily = fontSel.value;
+                        if (document.fonts) {
+                            document.fonts.load(`${block.fontWeight || '700'} 24px "${block.fontFamily}"`).then(() => {
+                                state.isDirty = true;
+                            }).catch(() => { state.isDirty = true; });
+                        }
+                        state.isDirty = true;
+                    });
+                }
+
+                const impFontBtn = document.getElementById('prop-import-font-btn');
+                if (impFontBtn) {
+                    impFontBtn.addEventListener('click', () => {
+                        if (typeof switchRightPanelTab === 'function') {
+                            switchRightPanelTab('text');
+                            const urlInput = document.getElementById('import-font-url-input');
+                            if (urlInput) setTimeout(() => urlInput.focus(), 50);
+                        }
+                    });
+                }
+
+                const sizeInp = document.getElementById('prop-text-size');
+                if (sizeInp) {
+                    sizeInp.addEventListener('focus', savePreState);
+                    sizeInp.addEventListener('input', () => {
+                        const parsed = parseFloat(sizeInp.value);
+                        if (!isNaN(parsed)) {
+                            setOrKeyframeBlockProp(block, 'fontSize', Math.max(8, parsed));
+                            syncPropertiesPanelValues(block);
+                        }
+                    });
+                    sizeInp.addEventListener('change', commitPropChange);
+                }
+
+                const weightSel = document.getElementById('prop-text-weight');
+                if (weightSel) {
+                    weightSel.addEventListener('change', () => {
+                        saveHistoryState();
+                        block.fontWeight = weightSel.value;
+                        state.isDirty = true;
+                    });
+                }
+
+                const colorInp = document.getElementById('prop-text-color');
+                if (colorInp) {
+                    colorInp.addEventListener('pointerdown', savePreState);
+                    colorInp.addEventListener('input', () => {
+                        block.textColor = colorInp.value;
+                        state.isDirty = true;
+                    });
+                    colorInp.addEventListener('change', commitPropChange);
+                }
+
+                document.querySelectorAll('.prop-text-align-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        saveHistoryState();
+                        block.textAlign = btn.getAttribute('data-align') || 'center';
+                        state.isDirty = true;
+                        updatePropertiesPanel(block);
+                    });
+                });
+
+                const italicBtn = document.getElementById('prop-text-italic-btn');
+                if (italicBtn) {
+                    italicBtn.addEventListener('click', () => {
+                        saveHistoryState();
+                        block.fontStyle = block.fontStyle === 'italic' ? 'normal' : 'italic';
+                        state.isDirty = true;
+                        updatePropertiesPanel(block);
+                    });
+                }
+
+                const lhInp = document.getElementById('prop-text-lineheight');
+                if (lhInp) {
+                    lhInp.addEventListener('focus', savePreState);
+                    lhInp.addEventListener('input', () => {
+                        const v = parseFloat(lhInp.value);
+                        if (!isNaN(v) && v >= 0.5) {
+                            block.lineHeight = v;
+                            state.isDirty = true;
+                        }
+                    });
+                    lhInp.addEventListener('change', commitPropChange);
+                }
+
+                const lsInp = document.getElementById('prop-text-letterspacing');
+                if (lsInp) {
+                    lsInp.addEventListener('focus', savePreState);
+                    lsInp.addEventListener('input', () => {
+                        const v = parseFloat(lsInp.value);
+                        if (!isNaN(v)) {
+                            block.letterSpacing = v;
+                            state.isDirty = true;
+                        }
+                    });
+                    lsInp.addEventListener('change', commitPropChange);
+                }
+
+                const bgChk = document.getElementById('prop-text-bg-enabled');
+                const bgControls = document.getElementById('prop-text-bg-controls');
+                if (bgChk) {
+                    bgChk.addEventListener('change', () => {
+                        saveHistoryState();
+                        block.bgEnabled = bgChk.checked;
+                        if (bgControls) bgControls.classList.toggle('hidden', !bgChk.checked);
+                        state.isDirty = true;
+                    });
+                }
+
+                const bgCol = document.getElementById('prop-text-bg-color');
+                const bgOp = document.getElementById('prop-text-bg-opacity');
+                const updateBgCol = () => {
+                    if (bgCol && bgOp) {
+                        block.bgColor = hexToRgba(bgCol.value, bgOp.value);
+                        state.isDirty = true;
+                    }
+                };
+                if (bgCol) {
+                    bgCol.addEventListener('pointerdown', savePreState);
+                    bgCol.addEventListener('input', updateBgCol);
+                    bgCol.addEventListener('change', commitPropChange);
+                }
+                if (bgOp) {
+                    bgOp.addEventListener('pointerdown', savePreState);
+                    bgOp.addEventListener('input', updateBgCol);
+                    bgOp.addEventListener('change', commitPropChange);
+                }
+
+                const strokeCol = document.getElementById('prop-text-stroke-color');
+                const strokeW = document.getElementById('prop-text-stroke-w');
+                if (strokeCol) {
+                    strokeCol.addEventListener('pointerdown', savePreState);
+                    strokeCol.addEventListener('input', () => {
+                        block.strokeColor = strokeCol.value;
+                        state.isDirty = true;
+                    });
+                    strokeCol.addEventListener('change', commitPropChange);
+                }
+                if (strokeW) {
+                    strokeW.addEventListener('focus', savePreState);
+                    strokeW.addEventListener('input', () => {
+                        const v = parseFloat(strokeW.value);
+                        if (!isNaN(v)) {
+                            block.strokeWidth = Math.max(0, v);
+                            state.isDirty = true;
+                        }
+                    });
+                    strokeW.addEventListener('change', commitPropChange);
+                }
+
+                const shadowChk = document.getElementById('prop-text-shadow');
+                if (shadowChk) {
+                    shadowChk.addEventListener('change', () => {
+                        saveHistoryState();
+                        block.shadowEnabled = shadowChk.checked;
+                        state.isDirty = true;
+                    });
+                }
+            }
+
+            // Wire Transform inputs (Image, Video & Text)
+            if (block.type === 'image' || block.type === 'video' || block.type === 'text') {
                 const bindNumProp = (id, prop, minVal = -Infinity) => {
                     const inp = document.getElementById(id);
                     if (!inp) return;
@@ -1751,6 +2339,7 @@
                         case 'mediaH': return getEvaluatedPropValue(block, 'mediaH', block.mediaH ?? (state.projectHeight || 1080));
                         case 'opacity': return getEvaluatedPropValue(block, 'opacity', block.opacity ?? 1);
                         case 'rotation': return getEvaluatedPropValue(block, 'rotation', block.rotation ?? 0);
+                        case 'fontSize': return getEvaluatedPropValue(block, 'fontSize', block.fontSize ?? 72);
                         case 'volume': return getEvaluatedPropValue(block, 'volume', block.volume ?? 1);
                         case 'vfx_amount': return getEvaluatedPropValue(block, 'vfx_amount', block.vfxParams?.amount ?? 1);
                         case 'vfx_intensity': return getEvaluatedPropValue(block, 'vfx_intensity', block.vfxParams?.intensity ?? 15);
@@ -1847,6 +2436,7 @@
 
             syncPropertiesPanelValues(block);
         }
+        window.updatePropertiesPanel = updatePropertiesPanel;
 
         // Helper color functions for tint
         function rgbaToHex(rgbaStr) {
@@ -1950,6 +2540,20 @@
                 timeCurrentEl.textContent = `00:${pMins.toString().padStart(2, '0')}:${pSecs.toString().padStart(2, '0')}:${ms.toString().padStart(2, '0')}`;
             }
 
+            const timeTotalEl = document.getElementById('player-time-total');
+            if (timeTotalEl) {
+                let maxBlockEnd = 0;
+                for (let i = 0; i < state.blocks.length; i++) {
+                    const end = (state.blocks[i].x || 0) + (state.blocks[i].w || 0);
+                    if (end > maxBlockEnd) maxBlockEnd = end;
+                }
+                const totalSec = Math.floor(maxBlockEnd / 100);
+                const tMins = Math.floor(totalSec / 60);
+                const tSecs = totalSec % 60;
+                const tMs = Math.floor(((maxBlockEnd / 100) % 1) * 100);
+                timeTotalEl.textContent = `00:${tMins.toString().padStart(2, '0')}:${tSecs.toString().padStart(2, '0')}:${tMs.toString().padStart(2, '0')}`;
+            }
+
             // Render Preview (bottom-most video track up to top-most track)
             if (previewCanvas && previewCtx) {
                 updatePreviewBoxSize();
@@ -1962,7 +2566,7 @@
                     const track = state.tracks[trackIdx];
                     if (track.type !== 'video') continue;
                     const matches = state.blocks.filter(
-                        (b) => b.track === trackIdx && (b.type === 'video' || b.type === 'image') && state.playheadX >= b.x && state.playheadX <= b.x + b.w
+                        (b) => b.track === trackIdx && (b.type === 'video' || b.type === 'image' || b.type === 'text') && state.playheadX >= b.x && state.playheadX <= b.x + b.w
                     );
                     for (const b of matches) {
                         activeVisualBlocks.push(b);
@@ -1985,6 +2589,22 @@
 
                 if (activeVisualBlocks.length > 0) {
                     for (const block of activeVisualBlocks) {
+                        if (block.type === 'text') {
+                            if (window.TextEngine) {
+                                const textBox = window.TextEngine.renderTextBlock(
+                                    previewCtx,
+                                    block,
+                                    state.playheadX,
+                                    previewCanvas.width,
+                                    previewCanvas.height
+                                );
+                                if (state.targetBlock === block && textBox) {
+                                    selectedGizmoTransform = textBox;
+                                }
+                            }
+                            continue;
+                        }
+
                         if (!block.mediaElement) continue;
                         const media = block.mediaElement;
                         const isVideo = block.type === 'video';
@@ -2182,27 +2802,40 @@
             }
             ctx.stroke();
 
-            // Draw Blocks
+            // Draw Blocks (with subtle Apple-style rounded corners)
             for (let block of state.blocks) {
                 const renderX = block.x * state.zoom;
                 const renderW = block.w * state.zoom;
-                const y = state.rulerHeight + (block.track * state.trackHeight) + 4;
-                const h = state.trackHeight - 8;
+                const y = state.rulerHeight + (block.track * state.trackHeight) + 5;
+                const h = state.trackHeight - 10;
+                const radius = Math.min(7, renderW / 3, h / 3);
                 
                 // Block Background
                 ctx.fillStyle = block.color;
-                ctx.fillRect(renderX, y, renderW, h);
+                if (ctx.roundRect && radius > 1) {
+                    ctx.beginPath();
+                    ctx.roundRect(renderX, y, renderW, h, radius);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(renderX, y, renderW, h);
+                }
                 
                 // Block Border
                 ctx.strokeStyle = (block === state.targetBlock) ? tc.selectedBlockBorder : tc.border;
                 ctx.lineWidth = (block === state.targetBlock) ? 2 : 1;
-                ctx.strokeRect(renderX, y, renderW, h);
+                if (ctx.roundRect && radius > 1) {
+                    ctx.beginPath();
+                    ctx.roundRect(renderX, y, renderW, h, radius);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeRect(renderX, y, renderW, h);
+                }
 
                 // Resize Handles (if selected)
-                if (block === state.targetBlock) {
+                if (block === state.targetBlock && renderW > 12) {
                     ctx.fillStyle = tc.selectedBlockBorder;
-                    ctx.fillRect(renderX, y, 4, h);
-                    ctx.fillRect(renderX + renderW - 4, y, 4, h);
+                    ctx.fillRect(renderX + 2, y + 6, 3, h - 12);
+                    ctx.fillRect(renderX + renderW - 5, y + 6, 3, h - 12);
                 }
                 
                 // Clip Label
@@ -2412,9 +3045,11 @@
             state.blocks.push(newBlock);
             state.targetBlock = newBlock;
             state.isDirty = true;
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
 
         async function openMediaSelectorModal(baseX, trackIdx) {
+            pendingMediaInsertPos = { baseX, trackIdx };
             const modal = document.getElementById('media-selector-modal');
             if (!modal) return;
 
@@ -2506,7 +3141,7 @@
                                 `;
 
                                 card.addEventListener('click', async () => {
-                                    await insertMediaToTimeline(item.file, item.name, baseX, trackIdx);
+                                    await insertMediaToTimeline(item.file, item.name, baseX, trackIdx, item.id);
                                     closeMediaSelectorModal();
                                     URL.revokeObjectURL(objectUrl);
                                 });
@@ -2531,7 +3166,99 @@
             if (modal) modal.classList.add('hidden');
         }
 
-        async function insertMediaToTimeline(file, name, baseX, trackIdx) {
+        function findAvailableTrackIndex(requiredType, startX, width) {
+            const endX = startX + width;
+            for (let i = 0; i < state.tracks.length; i++) {
+                if (state.tracks[i].type !== requiredType) continue;
+                const overlaps = state.blocks.some((b) => b.track === i && b.x < endX && (b.x + b.w) > startX);
+                if (!overlaps) return i;
+            }
+            // Fallback to first matching track, or create a new track
+            const anyMatch = state.tracks.findIndex((t) => t.type === requiredType);
+            if (anyMatch >= 0 && requiredType === 'video') {
+                // Create a new video track at top (index 0) so overlays sit above existing clips
+                state.tracks.unshift({ id: 'track-' + Date.now(), type: 'video', name: '' });
+                state.blocks.forEach((b) => { b.track += 1; });
+                updateTrackNames();
+                renderTrackHeaders();
+                return 0;
+            }
+            if (anyMatch >= 0) return anyMatch;
+
+            state.tracks.push({ id: 'track-' + Date.now(), type: requiredType, name: '' });
+            updateTrackNames();
+            renderTrackHeaders();
+            return state.tracks.length - 1;
+        }
+
+        function insertTextToTimeline(options = {}, explicitBaseX = null, explicitTrackIdx = null) {
+            const baseX = explicitBaseX !== null ? Math.max(0, Math.round(explicitBaseX)) : Math.max(0, Math.round(state.playheadX));
+            const durationW = options.w || 400;
+            let trackIdx = explicitTrackIdx;
+            if (trackIdx === null || trackIdx === undefined || !state.tracks[trackIdx] || state.tracks[trackIdx].type !== 'video') {
+                trackIdx = findAvailableTrackIndex('video', baseX, durationW);
+            }
+
+            const textContent = options.textContent !== undefined ? options.textContent : 'Headline Text';
+            const snippet = String(textContent).trim().split('\n')[0].slice(0, 22);
+            const newBlock = {
+                id: 'b-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                track: trackIdx,
+                x: baseX,
+                w: durationW,
+                name: snippet ? `Text: ${snippet}` : 'Text Layer',
+                color: '#ec4899',
+                type: 'text',
+                textContent: textContent,
+                fontFamily: options.fontFamily || window.__selectedDefaultFont || 'Satoshi',
+                fontSize: options.fontSize || 72,
+                fontWeight: options.fontWeight || '700',
+                fontStyle: options.fontStyle || 'normal',
+                textColor: options.textColor || '#ffffff',
+                textAlign: options.textAlign || 'center',
+                bgEnabled: Boolean(options.bgEnabled),
+                bgColor: options.bgColor || 'rgba(0,0,0,0.65)',
+                bgPadding: options.bgPadding !== undefined ? options.bgPadding : 16,
+                strokeWidth: options.strokeWidth || 0,
+                strokeColor: options.strokeColor || '#000000',
+                shadowEnabled: Boolean(options.shadowEnabled),
+                lineHeight: options.lineHeight || 1.25,
+                letterSpacing: options.letterSpacing || 0,
+                placement: options.placement || null,
+                opacity: 1,
+                rotation: 0,
+                keyframes: {}
+            };
+
+            if (window.TextEngine) {
+                window.TextEngine.ensureTextTransformDefaults(newBlock, state.projectWidth || 1920, state.projectHeight || 1080);
+            }
+
+            saveHistoryState();
+            state.blocks.push(newBlock);
+            state.targetBlock = newBlock;
+            state.selectedKeyframe = null;
+            state.isDirty = true;
+            if (typeof switchRightPanelTab === 'function') switchRightPanelTab('properties');
+            updatePropertiesPanel(newBlock);
+            return newBlock;
+        }
+        window.insertTextToTimeline = insertTextToTimeline;
+
+        window.applyFontOrPlaceText = function (fontFamily) {
+            if (!fontFamily) return;
+            window.__selectedDefaultFont = fontFamily;
+            if (state.targetBlock && state.targetBlock.type === 'text') {
+                saveHistoryState();
+                state.targetBlock.fontFamily = fontFamily;
+                state.isDirty = true;
+                updatePropertiesPanel(state.targetBlock);
+            } else {
+                insertTextToTimeline({ fontFamily, textContent: fontFamily });
+            }
+        };
+
+        async function insertMediaToTimeline(file, name, baseX, trackIdx, explicitMediaId = null) {
             const fileType = file.type ? file.type.split('/')[0] : 'video';
             let duration = 5; // Default 5 seconds
             
@@ -2551,6 +3278,12 @@
                 mediaElement.src = objectUrl;
             }
 
+            let resolvedMediaId = explicitMediaId;
+            if (!resolvedMediaId && window.mediaBinState && Array.isArray(window.mediaBinState.items)) {
+                const match = window.mediaBinState.items.find((m) => m.file === file || (m.file && m.file.name === (name || file.name)));
+                if (match && match.dbRecord) resolvedMediaId = match.dbRecord.id;
+            }
+
             const blockWidth = Math.max(40, Math.round(duration * 100));
 
             let color = '#3b82f6'; // Video (blue)
@@ -2566,9 +3299,11 @@
                 x: Math.max(0, Math.round(baseX)),
                 w: blockWidth,
                 name: name || file.name || 'Media',
+                mediaId: resolvedMediaId || null,
                 color: color,
                 type: fileType === 'audio' ? 'audio' : (fileType === 'image' ? 'image' : 'video'),
                 mediaElement: mediaElement,
+                _objectUrl: objectUrl,
                 duration: duration,
                 fileObj: file,
                 opacity: 1,
@@ -2583,7 +3318,21 @@
             state.targetBlock = newBlock;
             state.selectedKeyframe = null;
             state.isDirty = true;
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
+
+        window.insertMediaAtPlayheadOrTarget = async function (file, name, explicitBaseX = null, explicitTrackIdx = null, explicitMediaId = null) {
+            if (!file) return;
+            const baseX = explicitBaseX !== null ? Math.max(0, Math.round(explicitBaseX)) : Math.max(0, Math.round(state.playheadX));
+            const rawType = file.type ? file.type.split('/')[0] : 'video';
+            const requiredTrackType = rawType === 'audio' ? 'audio' : 'video';
+
+            let trackIdx = explicitTrackIdx;
+            if (trackIdx === null || trackIdx === undefined || !state.tracks[trackIdx] || state.tracks[trackIdx].type !== requiredTrackType) {
+                trackIdx = findAvailableTrackIndex(requiredTrackType, baseX, 300);
+            }
+            await insertMediaToTimeline(file, name, baseX, trackIdx, explicitMediaId);
+        };
 
         function initAddMediaPopup() {
             const addMediaPopupEl = document.getElementById('add-media-popup');
@@ -2622,31 +3371,36 @@
                 });
             }
 
+            const mediaSelectorAddTextBtn = document.getElementById('media-selector-add-text-btn');
+            if (mediaSelectorAddTextBtn) {
+                mediaSelectorAddTextBtn.addEventListener('click', () => {
+                    insertTextToTimeline({}, pendingMediaInsertPos.baseX, pendingMediaInsertPos.trackIdx);
+                    closeMediaSelectorModal();
+                });
+            }
+
             const mediaSelectorUploadBtn = document.getElementById('media-selector-upload-btn');
             if (mediaSelectorUploadBtn) {
                 mediaSelectorUploadBtn.addEventListener('click', async () => {
                     const files = await pickFile();
                     if (!files || files.length === 0) return;
 
-                    const mainContainer = document.getElementById("mediaItemContainer") || (typeof mediaItemContainer !== 'undefined' ? mediaItemContainer : null);
-
                     for (let i = 0; i < files.length; i++) {
                         const file = files[i];
                         try {
                             const dbRecord = await saveFileToDB(file);
-                            if (mainContainer) {
-                                const card = await createMediaItemElement(file, dbRecord);
-                                mainContainer.appendChild(card);
+                            if (typeof registerFileInMediaBin === 'function') {
+                                await registerFileInMediaBin(file, dbRecord);
                             }
-                            if (i === 0) {
-                                await insertMediaToTimeline(file, file.name, pendingMediaInsertPos.baseX, pendingMediaInsertPos.trackIdx);
+                            if (i === 0 && !(window.FontManager && window.FontManager.isFontFile(file))) {
+                                await insertMediaToTimeline(file, file.name, pendingMediaInsertPos.baseX, pendingMediaInsertPos.trackIdx, dbRecord ? dbRecord.id : null);
                             }
                         } catch (err) {
                             console.error("Failed to process uploaded file:", err);
                         }
                     }
 
-                    if (window.lucide) window.lucide.createIcons();
+                    if (typeof renderMediaBin === 'function') renderMediaBin();
                     closeMediaSelectorModal();
                 });
             }
@@ -3027,6 +3781,7 @@
                     state.undoStack.push(dragOldState);
                     if (state.undoStack.length > 50) state.undoStack.shift();
                     state.redoStack = [];
+                    if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
                 }
             }
             dragOldState = null;
@@ -3128,11 +3883,13 @@
             }
 
             if ((newBlock.type === 'video' || newBlock.type === 'audio') && newBlock.fileObj) {
+                const splitObjUrl = URL.createObjectURL(newBlock.fileObj);
                 const el = document.createElement(newBlock.type);
-                el.src = URL.createObjectURL(newBlock.fileObj);
+                el.src = splitObjUrl;
                 el.muted = Boolean(newBlock.muted);
                 el.load();
                 newBlock.mediaElement = el;
+                newBlock._objectUrl = splitObjUrl;
             }
 
             // Partition & interpolate keyframes cleanly across cut
@@ -3146,6 +3903,7 @@
             state.selectedKeyframe = null;
             state.isDirty = true;
             updatePropertiesPanel(newBlock);
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
 
         function splitAudioFromVideo(videoBlock) {
@@ -3185,9 +3943,11 @@
             }
 
             let audioElement = null;
+            let audioObjUrl = null;
             if (videoBlock.fileObj) {
+                audioObjUrl = URL.createObjectURL(videoBlock.fileObj);
                 audioElement = document.createElement('audio');
-                audioElement.src = URL.createObjectURL(videoBlock.fileObj);
+                audioElement.src = audioObjUrl;
                 audioElement.load();
             }
 
@@ -3204,9 +3964,11 @@
                 w: videoBlock.w,
                 sourceOffset: videoBlock.sourceOffset || 0,
                 name: (videoBlock.name || 'Video') + ' (Audio)',
+                mediaId: videoBlock.mediaId || null,
                 color: '#10b981',
                 type: 'audio',
                 mediaElement: audioElement,
+                _objectUrl: audioObjUrl,
                 duration: videoBlock.duration,
                 fileObj: videoBlock.fileObj,
                 volume: videoBlock.volume !== undefined ? videoBlock.volume : 1,
@@ -3218,6 +3980,7 @@
             state.selectedKeyframe = null;
             state.isDirty = true;
             updatePropertiesPanel(audioBlock);
+            if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
         }
 
         function initSplitTool() {
@@ -3300,9 +4063,26 @@
                 });
             }
 
-            // Global tool hotkeys: S (split), E (split audio), N (toggle snapping)
+            const addTextToolBtn = document.getElementById('add-text-tool-btn');
+            if (addTextToolBtn) {
+                addTextToolBtn.addEventListener('click', () => {
+                    const quickTxt = document.getElementById('quick-text-input');
+                    const initialText = quickTxt && quickTxt.value.trim() ? quickTxt.value : 'Headline Text';
+                    insertTextToTimeline({ textContent: initialText });
+                });
+            }
+
+            function isAnyModalOpen() {
+                return ['project-hub-modal', 'new-sequence-modal', 'sequence-settings-modal', 'studio-name-dialog', 'studio-confirm-dialog', 'settings-modal', 'media-selector-modal', 'delete-confirmation-modal']
+                    .some((id) => {
+                        const el = document.getElementById(id);
+                        return el && !el.classList.contains('hidden');
+                    });
+            }
+
+            // Global tool hotkeys: S (split), E (split audio), N (toggle snapping), T (add text)
             window.addEventListener('keydown', (e) => {
-                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || isAnyModalOpen()) return;
                 if (e.key === 's' || e.key === 'S') {
                     splitBlockAtPlayhead();
                 } else if (e.key === 'e' || e.key === 'E') {
@@ -3311,6 +4091,8 @@
                     }
                 } else if (e.key === 'n' || e.key === 'N') {
                     toggleSnapping();
+                } else if (e.key === 't' || e.key === 'T') {
+                    insertTextToTimeline({ textContent: 'Headline Text' });
                 }
             });
         }
@@ -3350,9 +4132,17 @@
             attachRepeatMove(moveLeftBtn, 'left');
             attachRepeatMove(moveRightBtn, 'right');
 
+            function isModalOpenForNav() {
+                return ['project-hub-modal', 'new-sequence-modal', 'sequence-settings-modal', 'studio-name-dialog', 'studio-confirm-dialog', 'settings-modal', 'media-selector-modal', 'delete-confirmation-modal']
+                    .some((id) => {
+                        const el = document.getElementById(id);
+                        return el && !el.classList.contains('hidden');
+                    });
+            }
+
             // Keyboard Navigation (Desktop)
             window.addEventListener('keydown', (e) => {
-                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || isModalOpenForNav()) return;
 
                 if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
                     moveTimeline('left', e.shiftKey ? 120 : 50);
@@ -3423,6 +4213,12 @@
 
             window.addEventListener('keydown', (e) => {
                 if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+                const anyModal = ['project-hub-modal', 'new-sequence-modal', 'sequence-settings-modal', 'studio-name-dialog', 'studio-confirm-dialog', 'settings-modal', 'media-selector-modal', 'delete-confirmation-modal']
+                    .some((id) => {
+                        const el = document.getElementById(id);
+                        return el && !el.classList.contains('hidden');
+                    });
+                if (anyModal) return;
                 if (e.code === 'Space') {
                     e.preventDefault();
                     if (playBtn) playBtn.click();
@@ -3444,12 +4240,24 @@
             let preDragSnapshot = null;
 
             function getActiveVisualBlock() {
-                if (!state.targetBlock || (state.targetBlock.type !== 'image' && state.targetBlock.type !== 'video')) return null;
+                if (!state.targetBlock || (state.targetBlock.type !== 'image' && state.targetBlock.type !== 'video' && state.targetBlock.type !== 'text')) return null;
                 if (state.playheadX >= state.targetBlock.x && state.playheadX <= state.targetBlock.x + state.targetBlock.w) {
                     return state.targetBlock;
                 }
                 return null;
             }
+
+            previewBox.addEventListener('dblclick', () => {
+                const block = getActiveVisualBlock();
+                if (block && block.type === 'text') {
+                    if (typeof switchRightPanelTab === 'function') switchRightPanelTab('properties');
+                    const txt = document.getElementById('prop-text-content');
+                    if (txt) {
+                        txt.focus();
+                        txt.select();
+                    }
+                }
+            });
 
             function getCanvasCoords(e) {
                 const rect = previewBox.getBoundingClientRect();
@@ -3613,6 +4421,7 @@
                         state.undoStack.push(preDragSnapshot);
                         if (state.undoStack.length > 50) state.undoStack.shift();
                         state.redoStack = [];
+                        if (typeof window.saveProjectToDB === 'function') window.saveProjectToDB();
                     }
                     preDragSnapshot = null;
                     if (previewBox.hasPointerCapture && previewBox.hasPointerCapture(e.pointerId)) {
@@ -3684,23 +4493,6 @@
                 console.warn('LocalStorage error saving theme:', e);
             }
 
-            // Update UI Labels
-            const labelEl = document.getElementById('current-theme-label');
-            if (labelEl) labelEl.textContent = THEMES[themeId].name;
-
-            // Update dropdown checkmarks
-            document.querySelectorAll('.theme-option-btn').forEach(btn => {
-                const id = btn.getAttribute('data-theme-id');
-                const check = btn.querySelector('.theme-check');
-                if (check) {
-                    if (id === themeId) {
-                        check.classList.remove('hidden');
-                    } else {
-                        check.classList.add('hidden');
-                    }
-                }
-            });
-
             // Update settings cards selection border
             document.querySelectorAll('.theme-card').forEach(card => {
                 const id = card.getAttribute('data-theme-id');
@@ -3728,33 +4520,6 @@
             } catch (e) {}
             setTheme(savedTheme);
 
-            // Dropdown Toggle
-            const dropdownBtn = document.getElementById('theme-dropdown-btn');
-            const dropdownMenu = document.getElementById('theme-dropdown-menu');
-
-            if (dropdownBtn && dropdownMenu) {
-                dropdownBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    dropdownMenu.classList.toggle('hidden');
-                    if (window.lucide) window.lucide.createIcons();
-                });
-
-                document.addEventListener('pointerdown', (e) => {
-                    if (!e.target.closest('#theme-selector-wrapper')) {
-                        dropdownMenu.classList.add('hidden');
-                    }
-                });
-            }
-
-            // Theme Option Button Clicks
-            document.querySelectorAll('.theme-option-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const themeId = btn.getAttribute('data-theme-id');
-                    setTheme(themeId);
-                    if (dropdownMenu) dropdownMenu.classList.add('hidden');
-                });
-            });
-
             // Theme Cards in Settings Clicks
             document.querySelectorAll('.theme-card').forEach(card => {
                 card.addEventListener('click', () => {
@@ -3772,8 +4537,689 @@
             }
         }
 
+        function initDesktopMenuBar() {
+            const menubar = document.getElementById('desktop-menubar');
+            if (!menubar) return;
+
+            const items = Array.from(menubar.querySelectorAll('.menubar-item'));
+            let activeMenuItem = null;
+
+            const closeAllMenus = () => {
+                items.forEach((item) => {
+                    item.querySelector('.menubar-dropdown')?.classList.add('hidden');
+                    item.querySelector('.menubar-trigger')?.classList.remove('bg-[var(--element-bg)]');
+                });
+                activeMenuItem = null;
+            };
+
+            const openMenu = (item) => {
+                closeAllMenus();
+                item.querySelector('.menubar-dropdown')?.classList.remove('hidden');
+                item.querySelector('.menubar-trigger')?.classList.add('bg-[var(--element-bg)]');
+                activeMenuItem = item;
+                if (window.lucide) window.lucide.createIcons();
+            };
+
+            items.forEach((item) => {
+                const trigger = item.querySelector('.menubar-trigger');
+                trigger?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (activeMenuItem === item) {
+                        closeAllMenus();
+                    } else {
+                        openMenu(item);
+                    }
+                });
+                trigger?.addEventListener('mouseenter', () => {
+                    if (activeMenuItem && activeMenuItem !== item) {
+                        openMenu(item);
+                    }
+                });
+            });
+
+            document.addEventListener('pointerdown', (e) => {
+                if (activeMenuItem && !e.target.closest('#desktop-menubar')) {
+                    closeAllMenus();
+                }
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && activeMenuItem) {
+                    closeAllMenus();
+                }
+            });
+
+            menubar.querySelectorAll('.menubar-action').forEach((actionEl) => {
+                actionEl.addEventListener('click', () => {
+                    closeAllMenus();
+                });
+            });
+
+            // File actions
+            document.getElementById('menu-new-sequence-btn')?.addEventListener('click', () => {
+                document.getElementById('add-sequence-btn')?.click();
+            });
+            document.getElementById('menu-rename-project-btn')?.addEventListener('click', () => {
+                document.getElementById('header-project-name-btn')?.click();
+            });
+            document.getElementById('menu-import-media-btn')?.addEventListener('click', () => {
+                document.getElementById('addNewMediaButton')?.click();
+            });
+
+            // Edit actions
+            document.getElementById('menu-undo-btn')?.addEventListener('click', () => {
+                performUndo();
+            });
+            document.getElementById('menu-redo-btn')?.addEventListener('click', () => {
+                performRedo();
+            });
+            document.getElementById('menu-split-btn')?.addEventListener('click', () => {
+                splitBlockAtPlayhead();
+            });
+            document.getElementById('menu-split-audio-btn')?.addEventListener('click', () => {
+                if (state.targetBlock && state.targetBlock.type === 'video') {
+                    splitAudioFromVideo(state.targetBlock);
+                }
+            });
+            document.getElementById('menu-add-text-btn')?.addEventListener('click', () => {
+                const quickTxt = document.getElementById('quick-text-input');
+                const initialText = quickTxt && quickTxt.value.trim() ? quickTxt.value.trim() : 'Headline Text';
+                insertTextToTimeline({ textContent: initialText });
+            });
+            document.getElementById('menu-toggle-snap-btn')?.addEventListener('click', () => {
+                document.getElementById('snap-toggle-btn')?.click();
+            });
+
+            // Window actions
+            menubar.querySelectorAll('[data-workspace-menu]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-workspace-menu');
+                    if (window.ProjectManager && typeof window.ProjectManager.setWorkspaceMode === 'function') {
+                        window.ProjectManager.setWorkspaceMode(mode);
+                    }
+                });
+            });
+            menubar.querySelectorAll('[data-panel-tab]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const tab = btn.getAttribute('data-panel-tab');
+                    if (tab) switchRightPanelTab(tab);
+                });
+            });
+
+            // Settings & Help actions
+            menubar.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const tab = btn.getAttribute('data-settings-tab') || 'project-tab';
+                    if (typeof window.openStudioSettings === 'function') {
+                        window.openStudioSettings(tab);
+                    }
+                });
+            });
+            document.getElementById('menu-seq-settings-btn')?.addEventListener('click', () => {
+                if (window.ProjectManager && typeof window.ProjectManager.openActiveSequenceSettings === 'function') {
+                    window.ProjectManager.openActiveSequenceSettings();
+                }
+            });
+            document.getElementById('menu-reset-panels-btn')?.addEventListener('click', () => {
+                if (window.HyperionPanelResizer && typeof window.HyperionPanelResizer.resetAll === 'function') {
+                    window.HyperionPanelResizer.resetAll();
+                }
+            });
+        }
+
+        function initResizablePanels() {
+            const STORAGE_KEY = 'hyperedit_panel_sizes';
+            const LIMITS = {
+                mediaMin: 190,
+                mediaMax: 460,
+                inspectorMin: 240,
+                inspectorMax: 520,
+                previewMinW: 320,
+                timelineMinH: 180,
+                previewMinH: 200
+            };
+
+            const mainEl = document.getElementById('studio-main-workspace');
+            const mediaAside = document.getElementById('media-bin-aside');
+            const rightAside = document.getElementById('right-inspector-aside');
+            const timelineContainer = document.getElementById('timeline-container');
+            const mediaSplitter = document.getElementById('splitter-media');
+            const inspectorSplitter = document.getElementById('splitter-inspector');
+            const timelineSplitter = document.getElementById('splitter-timeline');
+
+            let savedSizes = {};
+            try {
+                savedSizes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+            } catch (e) {
+                savedSizes = {};
+            }
+
+            const persistSizes = () => {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedSizes));
+                } catch (e) {}
+            };
+
+            const getMediaBounds = () => {
+                const mainW = mainEl ? mainEl.clientWidth : window.innerWidth;
+                const rightW = rightAside ? rightAside.getBoundingClientRect().width : 288;
+                const dynamicMax = Math.max(LIMITS.mediaMin, Math.min(LIMITS.mediaMax, mainW - rightW - LIMITS.previewMinW - 32));
+                return { min: LIMITS.mediaMin, max: dynamicMax };
+            };
+
+            const getInspectorBounds = () => {
+                const mainW = mainEl ? mainEl.clientWidth : window.innerWidth;
+                const mediaW = mediaAside ? mediaAside.getBoundingClientRect().width : 256;
+                const dynamicMax = Math.max(LIMITS.inspectorMin, Math.min(LIMITS.inspectorMax, mainW - mediaW - LIMITS.previewMinW - 32));
+                return { min: LIMITS.inspectorMin, max: dynamicMax };
+            };
+
+            const getTimelineBounds = () => {
+                const headerEl = document.querySelector('header');
+                const headerH = headerEl ? headerEl.getBoundingClientRect().height : 40;
+                const availH = Math.max(400, window.innerHeight - headerH - 8);
+                const maxByRatio = Math.round(availH * 0.72);
+                const maxByPreview = availH - LIMITS.previewMinH;
+                const dynamicMax = Math.max(LIMITS.timelineMinH + 40, Math.min(maxByRatio, maxByPreview));
+                return { min: LIMITS.timelineMinH, max: dynamicMax };
+            };
+
+            const syncAriaValues = () => {
+                if (mediaSplitter && mediaAside) {
+                    const b = getMediaBounds();
+                    mediaSplitter.setAttribute('aria-valuemin', String(b.min));
+                    mediaSplitter.setAttribute('aria-valuemax', String(b.max));
+                    mediaSplitter.setAttribute('aria-valuenow', String(Math.round(mediaAside.getBoundingClientRect().width)));
+                }
+                if (inspectorSplitter && rightAside) {
+                    const b = getInspectorBounds();
+                    inspectorSplitter.setAttribute('aria-valuemin', String(b.min));
+                    inspectorSplitter.setAttribute('aria-valuemax', String(b.max));
+                    inspectorSplitter.setAttribute('aria-valuenow', String(Math.round(rightAside.getBoundingClientRect().width)));
+                }
+                if (timelineSplitter && timelineContainer) {
+                    const b = getTimelineBounds();
+                    timelineSplitter.setAttribute('aria-valuemin', String(b.min));
+                    timelineSplitter.setAttribute('aria-valuemax', String(b.max));
+                    timelineSplitter.setAttribute('aria-valuenow', String(Math.round(timelineContainer.getBoundingClientRect().height)));
+                }
+            };
+
+            const applyMediaWidth = (rawW, save = false) => {
+                if (!mediaAside) return;
+                const b = getMediaBounds();
+                const clamped = Math.round(Math.max(b.min, Math.min(b.max, rawW)));
+                mediaAside.style.width = `${clamped}px`;
+                mediaAside.dataset.customWidth = 'true';
+                if (save) {
+                    savedSizes.mediaWidth = clamped;
+                    persistSizes();
+                }
+                syncAriaValues();
+            };
+
+            const applyInspectorWidth = (rawW, save = false) => {
+                if (!rightAside) return;
+                const b = getInspectorBounds();
+                const clamped = Math.round(Math.max(b.min, Math.min(b.max, rawW)));
+                rightAside.style.width = `${clamped}px`;
+                rightAside.dataset.customWidth = 'true';
+                if (save) {
+                    savedSizes.inspectorWidth = clamped;
+                    persistSizes();
+                }
+                syncAriaValues();
+            };
+
+            const applyTimelineHeight = (rawH, save = false) => {
+                if (!timelineContainer) return;
+                const b = getTimelineBounds();
+                const clamped = Math.round(Math.max(b.min, Math.min(b.max, rawH)));
+                timelineContainer.style.height = `${clamped}px`;
+                if (save) {
+                    savedSizes.timelineHeight = clamped;
+                    persistSizes();
+                }
+                syncAriaValues();
+            };
+
+            const resetMedia = () => {
+                if (!mediaAside) return;
+                mediaAside.style.width = '';
+                delete mediaAside.dataset.customWidth;
+                delete savedSizes.mediaWidth;
+                persistSizes();
+                if (window.ProjectManager && typeof window.ProjectManager.setWorkspaceMode === 'function') {
+                    const activeMode = localStorage.getItem('hyperedit_workspace') || 'editing';
+                    window.ProjectManager.setWorkspaceMode(activeMode);
+                }
+                syncAriaValues();
+                updatePreviewBoxSize();
+                state.isDirty = true;
+            };
+
+            const resetInspector = () => {
+                if (!rightAside) return;
+                rightAside.style.width = '';
+                delete rightAside.dataset.customWidth;
+                delete savedSizes.inspectorWidth;
+                persistSizes();
+                if (window.ProjectManager && typeof window.ProjectManager.setWorkspaceMode === 'function') {
+                    const activeMode = localStorage.getItem('hyperedit_workspace') || 'editing';
+                    window.ProjectManager.setWorkspaceMode(activeMode);
+                }
+                syncAriaValues();
+                updatePreviewBoxSize();
+                state.isDirty = true;
+            };
+
+            const resetTimeline = () => {
+                if (!timelineContainer) return;
+                timelineContainer.style.height = '';
+                delete savedSizes.timelineHeight;
+                persistSizes();
+                syncAriaValues();
+                updatePreviewBoxSize();
+                state.isDirty = true;
+            };
+
+            // Restore persisted sizes
+            if (typeof savedSizes.mediaWidth === 'number') {
+                applyMediaWidth(savedSizes.mediaWidth, false);
+            }
+            if (typeof savedSizes.inspectorWidth === 'number') {
+                applyInspectorWidth(savedSizes.inspectorWidth, false);
+            }
+            if (typeof savedSizes.timelineHeight === 'number') {
+                applyTimelineHeight(savedSizes.timelineHeight, false);
+            }
+            syncAriaValues();
+
+            const attachDrag = (splitterEl, orientation, getStartSize, onResize, onFinish, onReset) => {
+                if (!splitterEl) return;
+
+                splitterEl.addEventListener('pointerdown', (e) => {
+                    if (e.button !== undefined && e.button !== 0) return;
+                    e.preventDefault();
+                    const startPos = orientation === 'vertical' ? e.clientX : e.clientY;
+                    const startSize = getStartSize();
+                    const bar = splitterEl.querySelector('.splitter-bar');
+
+                    if (bar) bar.classList.add('bg-[var(--accent-bg)]');
+                    document.body.style.cursor = orientation === 'vertical' ? 'col-resize' : 'row-resize';
+                    document.body.style.userSelect = 'none';
+
+                    const handleMove = (ev) => {
+                        const curPos = orientation === 'vertical' ? ev.clientX : ev.clientY;
+                        const delta = curPos - startPos;
+                        onResize(startSize, delta);
+                        updatePreviewBoxSize();
+                        state.isDirty = true;
+                    };
+
+                    const handleUp = () => {
+                        window.removeEventListener('pointermove', handleMove);
+                        window.removeEventListener('pointerup', handleUp);
+                        window.removeEventListener('pointercancel', handleUp);
+                        if (bar) bar.classList.remove('bg-[var(--accent-bg)]');
+                        document.body.style.cursor = '';
+                        document.body.style.userSelect = '';
+                        onFinish();
+                        updatePreviewBoxSize();
+                        state.isDirty = true;
+                    };
+
+                    window.addEventListener('pointermove', handleMove);
+                    window.addEventListener('pointerup', handleUp);
+                    window.addEventListener('pointercancel', handleUp);
+                });
+
+                splitterEl.addEventListener('dblclick', () => {
+                    onReset();
+                });
+
+                splitterEl.addEventListener('keydown', (e) => {
+                    const step = e.shiftKey ? 40 : 16;
+                    if (orientation === 'vertical' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                        e.preventDefault();
+                        const dir = e.key === 'ArrowRight' ? 1 : -1;
+                        onResize(getStartSize(), dir * step);
+                        onFinish();
+                        updatePreviewBoxSize();
+                    } else if (orientation === 'horizontal' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                        e.preventDefault();
+                        const dir = e.key === 'ArrowDown' ? 1 : -1;
+                        onResize(getStartSize(), dir * step);
+                        onFinish();
+                        updatePreviewBoxSize();
+                    }
+                });
+            };
+
+            attachDrag(
+                mediaSplitter,
+                'vertical',
+                () => mediaAside ? mediaAside.getBoundingClientRect().width : LIMITS.mediaMin,
+                (startW, delta) => applyMediaWidth(startW + delta, false),
+                () => {
+                    if (mediaAside) applyMediaWidth(mediaAside.getBoundingClientRect().width, true);
+                },
+                resetMedia
+            );
+
+            attachDrag(
+                inspectorSplitter,
+                'vertical',
+                () => rightAside ? rightAside.getBoundingClientRect().width : LIMITS.inspectorMin,
+                (startW, delta) => applyInspectorWidth(startW - delta, false),
+                () => {
+                    if (rightAside) applyInspectorWidth(rightAside.getBoundingClientRect().width, true);
+                },
+                resetInspector
+            );
+
+            attachDrag(
+                timelineSplitter,
+                'horizontal',
+                () => timelineContainer ? timelineContainer.getBoundingClientRect().height : 280,
+                (startH, delta) => applyTimelineHeight(startH - delta, false),
+                () => {
+                    if (timelineContainer) applyTimelineHeight(timelineContainer.getBoundingClientRect().height, true);
+                },
+                resetTimeline
+            );
+
+            window.addEventListener('resize', () => {
+                if (mediaAside && mediaAside.dataset.customWidth === 'true') {
+                    applyMediaWidth(mediaAside.getBoundingClientRect().width, false);
+                }
+                if (rightAside && rightAside.dataset.customWidth === 'true') {
+                    applyInspectorWidth(rightAside.getBoundingClientRect().width, false);
+                }
+                if (timelineContainer && typeof savedSizes.timelineHeight === 'number') {
+                    applyTimelineHeight(timelineContainer.getBoundingClientRect().height, false);
+                }
+                syncAriaValues();
+            });
+
+            window.HyperionPanelResizer = {
+                resetAll: () => {
+                    resetMedia();
+                    resetInspector();
+                    resetTimeline();
+                }
+            };
+        }
+
+        let activeRightTab = 'properties';
+
+        function switchRightPanelTab(tabName) {
+            activeRightTab = tabName;
+            const propPanel = document.getElementById('properties-panel-content');
+            const textPanel = document.getElementById('text-panel-content');
+            const vfxPanel = document.getElementById('vfx-panel-content');
+            const agentPanel = document.getElementById('agent-panel-content');
+            const exportPanel = document.getElementById('export-panel-content');
+
+            if (propPanel) propPanel.classList.toggle('hidden', tabName !== 'properties');
+            if (textPanel) textPanel.classList.toggle('hidden', tabName !== 'text');
+            if (vfxPanel) vfxPanel.classList.toggle('hidden', tabName !== 'vfx');
+            if (agentPanel) agentPanel.classList.toggle('hidden', tabName !== 'agent');
+            if (exportPanel) exportPanel.classList.toggle('hidden', tabName !== 'export');
+
+            const tabMap = {
+                properties: document.getElementById('right-tab-properties'),
+                text: document.getElementById('right-tab-text'),
+                vfx: document.getElementById('right-tab-vfx'),
+                agent: document.getElementById('right-tab-agent'),
+                export: document.getElementById('right-tab-export')
+            };
+            Object.entries(tabMap).forEach(([key, el]) => {
+                if (!el) return;
+                const active = key === tabName;
+                el.classList.toggle('text-[var(--text-main)]', active);
+                el.classList.toggle('bg-[var(--element-bg)]', active);
+                el.classList.toggle('text-[var(--text-muted)]', !active);
+            });
+        }
+        window.switchRightPanelTab = switchRightPanelTab;
+
+        function renderFontsLibraryList() {
+            const listEl = document.getElementById('fonts-library-list');
+            const countEl = document.getElementById('fonts-count-label');
+            if (!listEl || !window.FontManager) return;
+
+            const fonts = window.FontManager.getAllFonts();
+            if (countEl) countEl.textContent = `${fonts.length} fonts`;
+
+            listEl.innerHTML = '';
+            fonts.forEach((f) => {
+                const row = document.createElement('div');
+                row.className = 'px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--element-hover)] transition-colors cursor-pointer group';
+                row.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs text-[var(--text-main)] truncate" style="font-family: '${f.family}', sans-serif;">${f.label || f.family}</div>
+                        <div class="text-[10px] text-[var(--text-muted)] truncate">${f.custom ? (f.sourceType === 'file' ? 'Imported file' : 'Web / Google Font') : 'Built-in'}</div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span class="text-[10px] text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity">Use</span>
+                        ${f.custom ? `
+                            <button type="button" class="remove-font-btn p-1 rounded hover:bg-[var(--element-bg)] text-red-400 cursor-pointer" title="Remove font">
+                                <i data-lucide="trash-2" class="w-3 h-3 pointer-events-none"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+                row.addEventListener('click', () => {
+                    window.applyFontOrPlaceText(f.family);
+                });
+                const rmBtn = row.querySelector('.remove-font-btn');
+                if (rmBtn) {
+                    rmBtn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        await window.FontManager.removeFont(f.id, f.family);
+                    });
+                }
+                listEl.appendChild(row);
+            });
+
+            if (window.lucide) window.lucide.createIcons();
+        }
+        window.renderFontsLibraryList = renderFontsLibraryList;
+
+        function initRightPanelTabsAndTextStudio() {
+            const tabProp = document.getElementById('right-tab-properties');
+            const tabText = document.getElementById('right-tab-text');
+            const tabVfx = document.getElementById('right-tab-vfx');
+            const tabAgent = document.getElementById('right-tab-agent');
+            const tabExport = document.getElementById('right-tab-export');
+
+            if (tabProp) tabProp.addEventListener('click', () => switchRightPanelTab('properties'));
+            if (tabText) tabText.addEventListener('click', () => {
+                switchRightPanelTab('text');
+                renderFontsLibraryList();
+            });
+            if (tabVfx) tabVfx.addEventListener('click', () => switchRightPanelTab('vfx'));
+            if (tabAgent) tabAgent.addEventListener('click', () => {
+                switchRightPanelTab('agent');
+                if (window.HyperionAgent && typeof window.HyperionAgent.renderAgentPanel === 'function') {
+                    window.HyperionAgent.renderAgentPanel();
+                }
+            });
+            if (tabExport) tabExport.addEventListener('click', () => {
+                switchRightPanelTab('export');
+                if (window.ProjectManager && typeof window.ProjectManager.renderExportPanelSummary === 'function') {
+                    window.ProjectManager.renderExportPanelSummary();
+                }
+            });
+
+            // Place Text Button
+            const placeTextBtn = document.getElementById('place-text-btn');
+            const quickTextInput = document.getElementById('quick-text-input');
+            if (placeTextBtn) {
+                placeTextBtn.addEventListener('click', () => {
+                    const txt = quickTextInput && quickTextInput.value.trim() ? quickTextInput.value : 'Headline Text';
+                    insertTextToTimeline({ textContent: txt });
+                });
+            }
+
+            // Text Presets
+            const presetsGrid = document.getElementById('text-presets-grid');
+            if (presetsGrid && window.TextEngine) {
+                presetsGrid.innerHTML = '';
+                window.TextEngine.TEXT_PRESETS.forEach((preset) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'px-2 py-1.5 rounded bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-[11px] font-medium text-[var(--text-main)] text-left truncate cursor-pointer transition-colors';
+                    btn.textContent = preset.label;
+                    btn.addEventListener('click', () => {
+                        insertTextToTimeline(preset);
+                    });
+                    presetsGrid.appendChild(btn);
+                });
+            }
+
+            // Import Font File Button
+            const importFontFileBtn = document.getElementById('import-font-file-btn');
+            const fontStatusEl = document.getElementById('import-font-status');
+            const showFontStatus = (msg, isError = false) => {
+                if (!fontStatusEl) return;
+                fontStatusEl.textContent = msg;
+                fontStatusEl.className = `text-[11px] ${isError ? 'text-red-400' : 'text-emerald-400'}`;
+                fontStatusEl.classList.remove('hidden');
+            };
+
+            if (importFontFileBtn) {
+                importFontFileBtn.addEventListener('click', () => {
+                    const inp = document.createElement('input');
+                    inp.type = 'file';
+                    inp.multiple = true;
+                    inp.accept = '.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2';
+                    inp.onchange = async (e) => {
+                        const files = Array.from(e.target.files || []);
+                        if (files.length === 0 || !window.FontManager) return;
+                        for (const f of files) {
+                            try {
+                                const entry = await window.FontManager.importFontFile(f);
+                                showFontStatus(`Imported "${entry.family}"`);
+                                if (state.targetBlock && state.targetBlock.type === 'text') {
+                                    state.targetBlock.fontFamily = entry.family;
+                                    state.isDirty = true;
+                                    updatePropertiesPanel(state.targetBlock);
+                                }
+                            } catch (err) {
+                                showFontStatus(err.message || 'Font import failed', true);
+                            }
+                        }
+                    };
+                    inp.click();
+                });
+            }
+
+            // Import Google Font / URL Button
+            const importUrlBtn = document.getElementById('import-font-url-btn');
+            const importUrlInput = document.getElementById('import-font-url-input');
+            const handleUrlFontImport = async () => {
+                if (!importUrlInput || !window.FontManager) return;
+                const val = importUrlInput.value.trim();
+                if (!val) return;
+                showFontStatus('Loading font...');
+                try {
+                    const entry = await window.FontManager.importFontFromInput(val);
+                    importUrlInput.value = '';
+                    showFontStatus(`Loaded "${entry.family}"`);
+                    if (state.targetBlock && state.targetBlock.type === 'text') {
+                        state.targetBlock.fontFamily = entry.family;
+                        state.isDirty = true;
+                        updatePropertiesPanel(state.targetBlock);
+                    }
+                } catch (err) {
+                    showFontStatus(err.message || 'Could not load font', true);
+                }
+            };
+            if (importUrlBtn) importUrlBtn.addEventListener('click', handleUrlFontImport);
+            if (importUrlInput) {
+                importUrlInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleUrlFontImport();
+                    }
+                });
+            }
+
+            // Refresh font dropdowns & library whenever fonts change
+            window.addEventListener('fontsChanged', () => {
+                renderFontsLibraryList();
+                if (state.targetBlock && state.targetBlock.type === 'text') {
+                    updatePropertiesPanel(state.targetBlock);
+                }
+            });
+            renderFontsLibraryList();
+
+            // VFX Presets Panel
+            const vfxGrid = document.getElementById('right-vfx-presets-grid');
+            if (vfxGrid && window.VFXEngine) {
+                vfxGrid.innerHTML = '';
+                window.VFXEngine.availableEffects.forEach((effect) => {
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'p-2.5 rounded bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors';
+                    card.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4 text-amber-400 pointer-events-none"></i><span class="truncate w-full text-center">${effect.name}</span>`;
+                    card.addEventListener('click', () => {
+                        const baseX = Math.max(0, Math.round(state.playheadX));
+                        let vfxTrackIdx = state.tracks.findIndex((t) => t.type === 'vfx');
+                        if (vfxTrackIdx < 0) {
+                            state.tracks.unshift({ id: 'track-' + Date.now(), type: 'vfx', name: 'FX1' });
+                            state.blocks.forEach((b) => { b.track += 1; });
+                            updateTrackNames();
+                            renderTrackHeaders();
+                            vfxTrackIdx = 0;
+                        }
+                        insertVFXToTimeline(effect.id, effect.name, effect.defaultParams, baseX, vfxTrackIdx);
+                        switchRightPanelTab('properties');
+                    });
+                    vfxGrid.appendChild(card);
+                });
+                if (window.lucide) window.lucide.createIcons();
+            }
+
+            // Drag & Drop from Media Bin onto Timeline Canvas
+            canvas.addEventListener('dragover', (e) => {
+                if (window.__draggedMediaBinItem) {
+                    e.preventDefault();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                }
+            });
+            canvas.addEventListener('drop', async (e) => {
+                const draggedItem = window.__draggedMediaBinItem;
+                if (!draggedItem) return;
+                e.preventDefault();
+                e.stopPropagation();
+                window.__draggedMediaBinItem = null;
+
+                const rect = canvas.getBoundingClientRect();
+                const rawX = e.clientX - rect.left;
+                const canvasX = rawX - state.offsetX + state.scrollX;
+                const baseX = Math.max(0, Math.round(canvasX / state.zoom));
+                const y = e.clientY - rect.top;
+                let targetTrackIdx = 0;
+                if (y >= state.rulerHeight) {
+                    targetTrackIdx = Math.max(0, Math.min(state.tracks.length - 1, Math.floor((y - state.rulerHeight) / state.trackHeight)));
+                }
+
+                if (draggedItem.isFont) {
+                    insertTextToTimeline({ fontFamily: draggedItem.fontFamily, textContent: draggedItem.fontFamily }, baseX, targetTrackIdx);
+                } else {
+                    const mediaId = draggedItem.dbRecord ? draggedItem.dbRecord.id : null;
+                    await window.insertMediaAtPlayheadOrTarget(draggedItem.file, draggedItem.file.name, baseX, targetTrackIdx, mediaId);
+                }
+            });
+        }
+
         // Initialize Timeline, Theme & Zoom UI
         initTheme();
+        initDesktopMenuBar();
+        initResizablePanels();
         initZoomState();
         initTimelineNavigation();
         initPreviewInteraction();
@@ -3783,6 +5229,11 @@
         updateTrackNames();
         renderTrackHeaders();
         loadProjectSettings();
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initRightPanelTabsAndTextStudio);
+        } else {
+            initRightPanelTabsAndTextStudio();
+        }
 
         // Start render loop
         requestAnimationFrame(draw);
@@ -3825,6 +5276,10 @@
                     <button type="button" class="settings-nav-tab flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-left transition-colors whitespace-nowrap text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)]" data-tab="theme-tab">
                         <i data-lucide="palette" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
                         <span>Appearance</span>
+                    </button>
+                    <button type="button" class="settings-nav-tab flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-left transition-colors whitespace-nowrap text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)]" data-tab="account-tab">
+                        <i data-lucide="user" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+                        <span>Account</span>
                     </button>
                     <button type="button" class="settings-nav-tab flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-left transition-colors whitespace-nowrap text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)]" data-tab="shortcuts-tab">
                         <i data-lucide="keyboard" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
@@ -4063,6 +5518,47 @@
                             </div>
                         </div>
 
+                        <!-- TAB 4.5: Account -->
+                        <div id="account-tab" class="settings-tab-panel hidden space-y-3">
+                            <div class="border-b border-[var(--border-color)] pb-2.5">
+                                <h3 class="text-xs font-semibold text-[var(--text-main)] uppercase tracking-wider">Account</h3>
+                            </div>
+                            <div class="rounded-lg border border-[var(--border-color)] bg-[var(--element-bg)]/20 divide-y divide-[var(--border-color)] overflow-hidden">
+                                <div id="settings-auth-signed-out" class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <div class="w-9 h-9 rounded-full bg-[var(--element-bg)] border border-[var(--border-color)] flex items-center justify-center shrink-0">
+                                            <i data-lucide="user" class="w-4 h-4 text-[var(--text-muted)]"></i>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-semibold text-[var(--text-main)]">Google Account</div>
+                                            <div class="text-[11px] text-[var(--text-muted)]">Sign in to use the AI Assistant. Local editing stays offline.</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" id="settings-auth-signin-btn" class="flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-semibold cursor-pointer transition-opacity whitespace-nowrap shrink-0">
+                                        <i data-lucide="log-in" class="w-3.5 h-3.5 pointer-events-none"></i>
+                                        <span>Continue with Google</span>
+                                    </button>
+                                </div>
+                                <div id="settings-auth-signed-in" class="hidden p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <img id="settings-auth-avatar" src="" alt="" class="hidden w-9 h-9 rounded-full object-cover border border-[var(--border-color)] shrink-0">
+                                        <div id="settings-auth-avatar-fallback" class="w-9 h-9 rounded-full bg-[var(--element-bg)] border border-[var(--border-color)] flex items-center justify-center shrink-0">
+                                            <i data-lucide="user" class="w-4 h-4 text-[var(--text-muted)]"></i>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div id="settings-auth-name" class="text-xs font-semibold text-[var(--text-main)] truncate">Account</div>
+                                            <div id="settings-auth-email" class="text-[11px] text-[var(--text-muted)] truncate"></div>
+                                        </div>
+                                    </div>
+                                    <button type="button" id="settings-auth-signout-btn" class="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-color)] hover:bg-[var(--element-bg)] text-red-400 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0">
+                                        <i data-lucide="log-out" class="w-3.5 h-3.5 pointer-events-none"></i>
+                                        <span>Sign Out</span>
+                                    </button>
+                                </div>
+                                <div id="settings-auth-error" class="hidden px-4 py-2 text-[11px] text-red-400"></div>
+                            </div>
+                        </div>
+
                         <!-- TAB 5: Shortcuts -->
                         <div id="shortcuts-tab" class="settings-tab-panel hidden space-y-3">
                             <div class="border-b border-[var(--border-color)] pb-2.5">
@@ -4082,6 +5578,10 @@
                                 <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
                                     <span class="text-xs font-medium text-[var(--text-main)]">Split Audio from Video</span>
                                     <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">E</kbd>
+                                </div>
+                                <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
+                                    <span class="text-xs font-medium text-[var(--text-main)]">Add Text Layer at Playhead</span>
+                                    <kbd class="px-2 py-0.5 bg-[var(--element-bg)] border border-[var(--border-color)] rounded text-[11px] text-[var(--text-main)] font-mono shadow-xs">T</kbd>
                                 </div>
                                 <div class="settings-row flex items-center justify-between py-2 px-3.5 hover:bg-[var(--element-bg)]/40 transition-colors">
                                     <span class="text-xs font-medium text-[var(--text-main)]">Toggle Snapping (Hold Alt to Bypass)</span>
@@ -4186,19 +5686,221 @@
 
             <!-- Modal Footer -->
             <div class="h-12 bg-[var(--header-bg)] border-t border-[var(--border-color)] flex items-center justify-between px-5 shrink-0">
-                <button type="button" id="reset-settings-btn" class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors py-1.5 px-2 rounded-md hover:bg-[var(--element-bg)] cursor-pointer">
+                <button type="button" id="reset-settings-btn" class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors py-1.5 px-2 rounded-lg hover:bg-[var(--element-bg)] cursor-pointer">
                     <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                     <span>Reset Defaults</span>
                 </button>
                 <div class="flex items-center gap-2">
-                    <button type="button" id="cancel-settings-btn" class="px-3.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] border border-[var(--border-color)] transition-colors cursor-pointer">
+                    <button type="button" id="cancel-settings-btn" class="px-3.5 py-1.5 rounded-xl text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--element-bg)] border border-[var(--border-color)] transition-colors cursor-pointer">
                         Cancel
                     </button>
-                    <button type="button" id="save-settings-btn" class="flex items-center gap-1.5 bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 font-medium px-4 py-1.5 rounded-md text-xs transition-colors cursor-pointer">
+                    <button type="button" id="save-settings-btn" class="flex items-center gap-1.5 bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 font-medium px-4 py-1.5 rounded-xl text-xs transition-colors cursor-pointer">
                         <i data-lucide="check" class="w-3.5 h-3.5"></i>
                         <span id="save-btn-text">Save Settings</span>
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Project Hub Modal -->
+    <div id="project-hub-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-4xl max-h-[86vh] rounded-3xl border border-[var(--border-color)] flex flex-col overflow-hidden">
+            <div class="h-14 border-b border-[var(--border-color)] flex items-center justify-between px-5 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="folder-kanban" class="w-4 h-4 text-blue-400"></i>
+                    <h2 class="text-sm font-semibold text-[var(--text-main)]">Projects</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="relative hidden sm:flex items-center">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 pointer-events-none"></i>
+                        <input type="text" id="hub-search-input" placeholder="Search..." class="pl-8 pr-3 py-1.5 rounded-xl text-xs border border-[var(--border-color)] w-48 focus:outline-none focus:border-[var(--border-hover)]">
+                    </div>
+                    <button type="button" id="hub-import-project-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--element-bg)] hover:bg-[var(--element-hover)] border border-[var(--border-color)] text-xs font-medium text-[var(--text-main)] cursor-pointer transition-colors">
+                        <i data-lucide="upload" class="w-3.5 h-3.5 pointer-events-none"></i>
+                        <span>Import</span>
+                    </button>
+                    <button type="button" id="hub-new-project-btn" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-semibold cursor-pointer transition-opacity">
+                        <i data-lucide="plus" class="w-3.5 h-3.5 pointer-events-none"></i>
+                        <span>New Project</span>
+                    </button>
+                    <button type="button" id="close-project-hub-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Close">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Inline New Project Sheet -->
+            <div id="new-project-sheet" class="hidden border-b border-[var(--border-color)] p-4 bg-[var(--bg-main)]">
+                <form id="new-project-form" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                    <div class="sm:col-span-2 space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Project Name</label>
+                        <input type="text" id="new-proj-name" placeholder="Client Film" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]" required>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Initial Sequence</label>
+                        <input type="text" id="new-proj-seq-name" value="Sequence 1" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Format</label>
+                        <select id="new-proj-preset" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none cursor-pointer">
+                            <option value="1080p">1080p (16:9)</option>
+                            <option value="vertical_1080p">Vertical (9:16)</option>
+                            <option value="square_1080p">Square (1:1)</option>
+                            <option value="4k">4K UHD (16:9)</option>
+                            <option value="720p">720p HD</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="new-proj-fps" class="w-20 px-2.5 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none cursor-pointer">
+                            <option value="24">24 fps</option>
+                            <option value="30" selected>30 fps</option>
+                            <option value="60">60 fps</option>
+                        </select>
+                        <button type="submit" class="flex-1 px-3 py-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer">Create</button>
+                        <button type="button" id="cancel-new-project-btn" class="px-2.5 py-2 rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer">Cancel</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="project-hub-grid" class="flex-1 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-y-auto content-start">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- New Sequence Modal -->
+    <div id="new-sequence-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm rounded-2xl border border-[var(--border-color)] overflow-hidden">
+            <div class="h-12 border-b border-[var(--border-color)] flex items-center justify-between px-4">
+                <h3 class="text-sm font-semibold text-[var(--text-main)]">New Sequence</h3>
+                <button type="button" id="cancel-new-seq-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)]"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="new-sequence-form" class="p-4 space-y-3.5">
+                <div class="space-y-1">
+                    <label class="text-[11px] text-[var(--text-muted)] block">Name</label>
+                    <input type="text" id="new-seq-name-input" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]" required>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Aspect Ratio</label>
+                        <select id="new-seq-preset-select" class="w-full px-2.5 py-2 rounded-xl text-xs border border-[var(--border-color)] cursor-pointer">
+                            <option value="1080p">16:9 (1920×1080)</option>
+                            <option value="vertical_1080p">9:16 (1080×1920)</option>
+                            <option value="square_1080p">1:1 (1080×1080)</option>
+                            <option value="4k">4K (3840×2160)</option>
+                            <option value="720p">720p (1280×720)</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Frame Rate</label>
+                        <select id="new-seq-fps-select" class="w-full px-2.5 py-2 rounded-xl text-xs border border-[var(--border-color)] cursor-pointer">
+                            <option value="24">24 fps</option>
+                            <option value="30" selected>30 fps</option>
+                            <option value="60">60 fps</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer">Create Sequence</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sequence Settings Modal -->
+    <div id="sequence-settings-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm rounded-2xl border border-[var(--border-color)] overflow-hidden">
+            <div class="h-12 border-b border-[var(--border-color)] flex items-center justify-between px-4">
+                <h3 class="text-sm font-semibold text-[var(--text-main)]">Sequence Settings</h3>
+                <button type="button" id="cancel-seq-settings-btn" class="icon-btn text-[var(--text-muted)] hover:text-[var(--text-main)]"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="sequence-settings-form" class="p-4 space-y-3.5">
+                <div class="space-y-1">
+                    <label class="text-[11px] text-[var(--text-muted)] block">Sequence Name</label>
+                    <input type="text" id="seq-setting-name" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none" required>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[11px] text-[var(--text-muted)] block">Preset</label>
+                    <select id="seq-setting-preset" class="w-full px-2.5 py-2 rounded-xl text-xs border border-[var(--border-color)] cursor-pointer">
+                        <option value="1080p">1920×1080 (16:9)</option>
+                        <option value="vertical_1080p">1080×1920 (9:16)</option>
+                        <option value="square_1080p">1080×1080 (1:1)</option>
+                        <option value="4k">3840×2160 (4K)</option>
+                        <option value="720p">1280×720 (HD)</option>
+                        <option value="custom">Custom</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Width</label>
+                        <input type="number" id="seq-setting-width" min="128" max="7680" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono border border-[var(--border-color)]">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">Height</label>
+                        <input type="number" id="seq-setting-height" min="128" max="7680" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono border border-[var(--border-color)]">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-[var(--text-muted)] block">FPS</label>
+                        <select id="seq-setting-fps" class="w-full px-2 py-1.5 rounded-xl text-xs border border-[var(--border-color)]">
+                            <option value="24">24</option>
+                            <option value="30">30</option>
+                            <option value="60">60</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                    <label class="text-[11px] text-[var(--text-muted)]">Background</label>
+                    <input type="color" id="seq-setting-bg" value="#000000" class="w-8 h-7 rounded-lg border border-[var(--border-color)] cursor-pointer">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sequence Context Menu -->
+    <div id="sequence-context-menu" class="hidden fixed z-50 border border-[var(--border-color)] rounded-xl p-1.5 flex flex-col min-w-[165px] text-xs shadow-2xl select-none">
+        <button type="button" id="seq-menu-rename" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left font-medium cursor-pointer">
+            <i data-lucide="pencil" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+            <span>Rename</span>
+        </button>
+        <button type="button" id="seq-menu-settings" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left font-medium cursor-pointer">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+            <span>Sequence Settings</span>
+        </button>
+        <button type="button" id="seq-menu-duplicate" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-left font-medium cursor-pointer">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+            <span>Duplicate</span>
+        </button>
+        <div class="h-px bg-[var(--border-color)] my-1"></div>
+        <button type="button" id="seq-menu-delete" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--element-bg)] text-red-400 text-left font-medium cursor-pointer">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5 text-red-400"></i>
+            <span>Delete</span>
+        </button>
+    </div>
+
+    <!-- Reusable Name Dialog -->
+    <div id="studio-name-dialog" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="w-full max-w-xs rounded-2xl border border-[var(--border-color)] p-4 space-y-3">
+            <h3 id="studio-name-dialog-title" class="text-sm font-semibold text-[var(--text-main)]">Rename</h3>
+            <input type="text" id="studio-name-dialog-input" class="w-full px-3 py-2 rounded-xl text-xs border border-[var(--border-color)] focus:outline-none focus:border-[var(--border-hover)]">
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" id="studio-name-dialog-cancel" class="px-3 py-1.5 rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer">Cancel</button>
+                <button type="button" id="studio-name-dialog-confirm" class="px-3.5 py-1.5 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reusable Confirm Dialog -->
+    <div id="studio-confirm-dialog" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="w-full max-w-xs rounded-2xl border border-[var(--border-color)] p-4 space-y-3">
+            <h3 id="studio-confirm-title" class="text-sm font-semibold text-[var(--text-main)]">Confirm</h3>
+            <p id="studio-confirm-message" class="text-xs text-[var(--text-muted)]"></p>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" id="studio-confirm-cancel" class="px-3 py-1.5 rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer">Cancel</button>
+                <button type="button" id="studio-confirm-ok" class="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer">Delete</button>
             </div>
         </div>
     </div>

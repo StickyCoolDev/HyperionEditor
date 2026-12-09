@@ -1,43 +1,39 @@
 # Keyframing & Animation
 
-Hyperion's keyframing system lets you animate clip positions, sizes, opacity, rotation, visual effects, and audio volume levels smoothly over time.
+Animate transforms, typography size, visual effects, and audio levels smoothly over time.
 
 ## Animatable Properties
 
-You can add keyframes to any of the following properties in the **Properties** panel:
-
 | Clip Type | Animatable Properties |
 |---|---|
-| **Image & Video Clips** | `Pos X`, `Pos Y`, `Width`, `Height`, `Opacity (%)`, `Rotation (°)` |
-| **Visual Effects (VFX)** | `Blur (px)`, `Brightness`, `Contrast`, `Grayscale`, `Shake Intensity`, `Color Tint` (color & opacity) |
-| **Audio & Unmuted Video Clips** | `Audio Level` (`0%` – `100%` volume) |
+| **Image & Video** | `Pos X`, `Pos Y`, `Width`, `Height`, `Opacity (%)`, `Rotation (°)` |
+| **Text Layers** | `Pos X`, `Pos Y`, `Width`, `Height`, `Font Size`, `Opacity (%)`, `Rotation (°)` |
+| **Visual Effects (FX)** | `Blur (px)`, `Brightness`, `Contrast`, `Grayscale`, `Shake Intensity`, `Color Tint` |
+| **Audio & Unmuted Video** | `Audio Level` (`0%` – `100%`) |
 
-## Creating and Editing Keyframes
+## Creating & Editing Keyframes
 
-Each animatable property in the **Properties** panel includes a compact keyframe control strip (`<` `◆` `>` `×`):
+Each animatable row in the **Inspector** includes `< ◆ > ×`:
 
-1. **Select a Clip** on the timeline and position the **Playhead** where you want the animation state to occur.
-2. **Toggle Keyframe (`◆`)**: Click the diamond icon next to a property to insert a keyframe at the playhead using its current value. The diamond turns amber whenever the playhead sits on an active keyframe.
-3. **Move to Another Time & Adjust**: Scrub the playhead to a second point inside the clip and either click `◆` again or adjust the slider, number box, color picker, or preview transform gizmo. Once a property has at least one keyframe, modifying it automatically updates the keyframe at the playhead or inserts a new one.
-4. **Jump Between Keyframes (`<` / `>`)**: Click the left or right chevron beside a property to jump the playhead directly to its previous or next keyframe.
-5. **Clear Property Keyframes (`×`)**: Click `×` to remove all keyframes for that specific property and return it to a static value.
+1. Select a clip and move the playhead to the start frame.
+2. Click **◆** to add a keyframe (turns amber when active at the playhead).
+3. Move the playhead to another frame and adjust the value or canvas transform gizmo—Hyperion updates or inserts a keyframe automatically.
+4. Use **<** / **>** to jump between keyframes, or **×** to clear all keyframes on that property.
 
-## Working with Keyframe Diamonds on the Timeline
+## Timeline Keyframe Diamonds
 
-Whenever a clip contains keyframes, diamond markers appear along the bottom edge of the clip on the timeline:
-
-- **Select & Jump**: Click any diamond on a clip to select it and move the playhead to that keyframe's timestamp.
-- **Retime Keyframes**: Drag a diamond left or right along the clip to change when the transition happens (diamonds snap cleanly to the playhead while dragging).
-- **Delete Keyframes**: Select a diamond on the timeline and press <kbd>Backspace</kbd> or <kbd>Delete</kbd> to remove all keyframes at that timestamp, or click **Delete** inside the **Active Keyframe** bar in the Properties panel.
+- **Select & Jump**: Click any diamond along the bottom of a clip to jump the playhead there.
+- **Retime**: Drag a diamond horizontally along the clip (snaps to playhead).
+- **Delete**: Select a diamond and press <kbd>Backspace</kbd> / <kbd>Delete</kbd>, or click **Delete** in the Active Keyframe bar.
 
 ## Easing Curves
 
-When the playhead rests on a keyframe (or a keyframe diamond is selected), the **Active Keyframe** inspector bar appears at the bottom of the Properties panel showing the keyframe's offset (for example, `+1.50s`) and an **Easing** selector:
+When a keyframe is active at the playhead, choose its interpolation curve in the **Active Keyframe** bar:
 
-| Easing Mode | Motion Behavior |
+| Easing | Motion |
 |---|---|
-| **Linear** | Constant, even speed from one keyframe to the next |
-| **Ease In** | Starts slowly and accelerates into the next keyframe |
-| **Ease Out** | Starts fast and decelerates smoothly into the target value |
-| **Ease In-Out** | Smooth acceleration at the start and gentle deceleration at the end |
-| **Hold (Step)** | Keeps the keyframe's exact value until the next keyframe, then jumps immediately |
+| **Linear** | Constant speed between keyframes |
+| **Ease In** | Starts slow, accelerates out |
+| **Ease Out** | Starts fast, decelerates smoothly |
+| **Ease In-Out** | Smooth acceleration and deceleration |
+| **Hold (Step)** | Holds value until the next keyframe |

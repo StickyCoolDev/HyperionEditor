@@ -1,28 +1,24 @@
 # Visual Effects (VFX)
 
-Hyperion lets you apply non-destructive visual effects to any portion of your timeline using dedicated **VFX tracks**. Because effects sit on their own timeline blocks, you can move, trim, split, keyframe, and fine-tune them independently of your video clips.
+Apply non-destructive visual effects on dedicated **FX tracks** (`FX1`, `FX2`, ...), independent of your video clips.
 
-## Adding a VFX Track and Effect
+## Adding Effects
 
-1. **Right-click** or **press and hold** on any track header (or the empty space below your tracks) and choose **Add VFX Track**.
-2. **Press and hold** on an empty spot inside the new VFX track until **Add new media** appears, then click it.
-3. Choose an effect from the **Available Effects** grid to insert an amber VFX block onto the timeline.
+- **Effects Workspace / FX Tab**: Switch to **Effects** mode in the top header (or open the **FX** tab in the right inspector) and click any effect card to insert it at the playhead.
+- **FX Track Menu**: Right-click or press and hold a track header, select **Add VFX Track**, then right-click/hold empty space on the `FX` track and choose **Add new media**.
 
 ## Available Effects
 
-| Effect | What It Does | Adjustable Settings |
+| Effect | Behavior | Keyframeable Parameters |
 |---|---|---|
-| **Blur** | Softens the entire preview frame | **Blur Amount** (`0` – `50 px`) — keyframeable |
-| **Brightness** | Increases or decreases overall exposure | **Brightness Amount** (`0` – `3`) — keyframeable |
-| **Contrast** | Adjusts tonal contrast between lights and darks | **Contrast Amount** (`0` – `3`) — keyframeable |
-| **Grayscale** | Removes color for a monochrome or black-and-white look | **Grayscale Amount** (`0` – `1`) — keyframeable |
-| **Color Tint** | Overlays a colored tint across the frame | **Color Picker** & **Tint Opacity** (`0` – `1`) — keyframeable |
-| **CRT Scanlines** | Adds retro horizontal scanlines and a subtle edge vignette | On/Off during block duration |
-| **Camera Shake** | Adds dynamic handheld or impact camera motion | **Shake Intensity** (`0` – `100`) — keyframeable |
+| **Blur** | Softens the composite frame | `Blur Amount` (`0` – `50 px`) |
+| **Brightness** | Adjusts overall exposure | `Brightness Amount` (`0` – `3`) |
+| **Contrast** | Adjusts tonal contrast | `Contrast Amount` (`0` – `3`) |
+| **Grayscale** | Desaturates to monochrome | `Grayscale Amount` (`0` – `1`) |
+| **Color Tint** | Blends a color wash over the frame | `Color` & `Tint Opacity` (`0` – `1`) |
+| **CRT Scanlines** | Retro scanlines and edge vignette | Duration-based |
+| **Camera Shake** | Dynamic handheld or impact motion | `Shake Intensity` (`0` – `100`) |
 
-## Customizing, Timing, and Keyframing Effects
+## Timing & Layering
 
-- **Adjust Effect Strength**: Click any VFX block on the timeline to open its controls in the **Properties** panel on the right, then drag the sliders or pick a tint color while watching the live preview.
-- **Animate Effects with Keyframes**: Click the **◆** keyframe toggle beside **Blur**, **Brightness**, **Contrast**, **Grayscale**, **Shake Intensity**, or **Color Tint** to fade effects in and out, pulse camera shake on impacts, or shift tint colors smoothly over time.
-- **Control Timing**: Drag the VFX block left or right to choose when the effect begins, drag it vertically between VFX tracks, or drag its left and right edges to shorten or extend how long the effect lasts.
-- **Layer Multiple Effects**: Place multiple VFX tracks or split a VFX block with <kbd>S</kbd> to combine effects (for example, pairing **CRT Scanlines** with **Color Tint** or **Camera Shake**).
+Click any FX block to adjust its sliders or keyframes in the **Inspector**. Drag FX blocks horizontally to shift timing, resize edges to change duration, split with <kbd>S</kbd>, or stack multiple `FX` tracks to combine effects.
