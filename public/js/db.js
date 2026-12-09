@@ -452,6 +452,7 @@ async function getSettingsFromDB(projectId = null) {
     return saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS };
   } catch (err) {
     console.error("Error fetching settings from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'getSettings' });
     return { ...DEFAULT_SETTINGS };
   }
 }
@@ -472,6 +473,7 @@ async function saveSettingsToDB(settingsObj, projectId = null) {
     return dataToSave;
   } catch (err) {
     console.error("Error saving settings to Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'saveSettings' });
     throw err;
   }
 }
@@ -506,6 +508,7 @@ async function saveFileToDB(file, projectId = null) {
     };
   } catch (err) {
     console.error("Error saving file to Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'saveFile' });
     throw err;
   }
 }
@@ -537,6 +540,7 @@ async function getAllFilesFromDB(projectId = null) {
     return mediaItems;
   } catch (err) {
     console.error("Error fetching files from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'getAllFiles' });
     return [];
   }
 }
@@ -550,6 +554,7 @@ async function deleteFileFromDB(id, blobId) {
     if (blobId) await cleanupUnreferencedBlob(blobId);
   } catch (err) {
     console.error("Error deleting file from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'deleteFile' });
   }
 }
 
@@ -586,6 +591,7 @@ async function saveFontToDB(fontRecord, projectId = null) {
     });
   } catch (err) {
     console.error("Error saving font to Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'saveFont' });
     throw err;
   }
 }
@@ -600,6 +606,7 @@ async function getAllFontsFromDB(projectId = null) {
     return await db.projectFonts.where('projectId').equals(pid).toArray();
   } catch (err) {
     console.error("Error fetching fonts from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'getAllFonts' });
     return [];
   }
 }
@@ -612,6 +619,7 @@ async function deleteFontFromDB(id) {
     if (id) await db.projectFonts.delete(id);
   } catch (err) {
     console.error("Error deleting font from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'deleteFont' });
   }
 }
 
@@ -629,6 +637,7 @@ async function getAIMessagesFromDB(projectId, sequenceId) {
     return rows;
   } catch (err) {
     console.error("Error loading AI messages from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'getAIMessages' });
     return [];
   }
 }
@@ -656,6 +665,7 @@ async function updateAIMessageStatusInDB(id, status) {
     await db.aiMessages.update(id, { status });
   } catch (err) {
     console.error("Error updating AI message status:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'updateAIMessageStatus' });
   }
 }
 
@@ -668,6 +678,7 @@ async function clearAIMessagesFromDB(projectId, sequenceId) {
       .delete();
   } catch (err) {
     console.error("Error clearing AI messages:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { dbOp: 'clearAIMessages' });
   }
 }
 

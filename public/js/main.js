@@ -644,6 +644,7 @@ async function registerFileInMediaBin(file, dbRecord = null, options = {}) {
       meta.fontFamily = fontEntry.family;
     } catch (err) {
       console.warn('Font import warning:', err);
+      if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('font_error', err, { action: 'media_bin_font_import' });
     }
   }
 
@@ -679,6 +680,7 @@ async function handleMediaSelection() {
       await registerFileInMediaBin(file, dbRecord);
     } catch (err) {
       console.error("Failed to save media item:", err);
+      if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('media_error', err, { action: 'save_selected_media' });
     }
   }
 
@@ -712,6 +714,7 @@ async function loadSavedMedia(projectId = null) {
     renderMediaBin();
   } catch (err) {
     console.error("Error loading saved media from Dexie DB:", err);
+    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { action: 'load_saved_media' });
   }
 }
 window.loadSavedMedia = loadSavedMedia;
@@ -1005,6 +1008,7 @@ function initSettingsModal() {
         }, 300);
       } catch (err) {
         console.error("Failed to save settings:", err);
+        if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { action: 'save_settings_ui' });
       }
     });
   }
@@ -1064,6 +1068,7 @@ async function handleDrop(e) {
       await registerFileInMediaBin(file, dbRecord);
     } catch (err) {
       console.error("Failed to save media item from drop:", err);
+      if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('media_error', err, { action: 'save_dropped_media' });
     }
   }
 

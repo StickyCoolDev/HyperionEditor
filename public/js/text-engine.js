@@ -139,11 +139,17 @@
                         }
                     } catch (err) {
                         console.warn('Could not restore saved font:', rec.family, err);
+                        if (window.HyperionErrorTracker) {
+                            window.HyperionErrorTracker.trackError('font_error', err, { action: 'restore_font', sourceType: rec.sourceType || '' });
+                        }
                     }
                 }
                 notifyFontsChanged();
             } catch (err) {
                 console.error('Failed loading saved fonts:', err);
+                if (window.HyperionErrorTracker) {
+                    window.HyperionErrorTracker.trackError('font_error', err, { action: 'load_saved_fonts' });
+                }
             }
         },
 

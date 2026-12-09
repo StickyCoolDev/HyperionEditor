@@ -33,6 +33,21 @@ interface FirebaseClientConfig {
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
 
+interface HyperionErrorTrackerApi {
+  trackError: (category: string, errorOrMessage: unknown, meta?: Record<string, unknown>) => void;
+}
+
+function reportUmamiError(category: string, errorOrMessage: unknown, meta?: Record<string, unknown>): void {
+  try {
+    const tracker = (window as unknown as { HyperionErrorTracker?: HyperionErrorTrackerApi }).HyperionErrorTracker;
+    if (tracker && typeof tracker.trackError === 'function') {
+      tracker.trackError(category, errorOrMessage, meta);
+    }
+  } catch {
+    // Ignore analytics errors
+  }
+}
+
 // Expose js-yaml parser cleanly for browser timeline YAML engine
 (window as unknown as Record<string, unknown>).HyperionYamlParser = (raw: string) => parseYaml(raw);
 
@@ -63,6 +78,7 @@ if (env.VITE_FIREBASE_CONFIG) {
     envJsonConfig = JSON.parse(env.VITE_FIREBASE_CONFIG) as FirebaseClientConfig;
   } catch (err) {
     console.error('Failed to parse VITE_FIREBASE_CONFIG:', err);
+    reportUmamiError('init_error', err, { stage: 'parse_firebase_config' });
   }
 }
 
@@ -155,6 +171,10 @@ function handleFirestoreError(
     path
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
+  reportUmamiError('firestore_error', error, {
+    operation: operationType,
+    path: path ? path.replace(/users\/[^/]+/, 'users/[uid]') : ''
+  });
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -242,6 +262,7 @@ function notifyAuthListeners() {
       cb(currentAuthUser, authReady);
     } catch (e) {
       console.error('Auth listener error:', e);
+      reportUmamiError('auth_error', e, { stage: 'auth_listener' });
     }
   }
   window.dispatchEvent(
@@ -303,6 +324,7 @@ if (auth) {
     if (user) {
       syncUserProfile(user).catch((err) => {
         console.warn('Profile sync warning:', err);
+        reportUmamiError('firestore_error', err, { stage: 'sync_user_profile' });
       });
     }
   });
@@ -360,6 +382,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       console.warn('Google Sign-In did not complete:', code || err);
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        reportUmamiError('auth_error', err, { stage: 'settings_signin', code });
+      }
       if (errorEl) {
         errorEl.textContent = 'Sign-in could not be completed. Please try again.';
         errorEl.classList.remove('hidden');

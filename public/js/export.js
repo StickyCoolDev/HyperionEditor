@@ -57,6 +57,9 @@ document.addEventListener('DOMContentLoaded', () => {
             ]);
         } catch (e) {
             console.error('Error loading FFmpeg scripts:', e);
+            if (window.HyperionErrorTracker) {
+                window.HyperionErrorTracker.trackError('export_error', e, { stage: 'load_scripts' });
+            }
         }
 
         FFmpegClass = getFFmpegClass();
@@ -339,6 +342,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const { FFmpegClass, FFmpegUtil } = await ensureFFmpegLoaded();
 
             if (!FFmpegClass) {
+                if (window.HyperionErrorTracker) {
+                    window.HyperionErrorTracker.trackError('export_error', 'FFmpeg engine failed to load', { stage: 'ffmpeg_missing' });
+                }
                 toast.innerText = 'FFmpeg engine failed to load. Please check your internet connection.';
                 setTimeout(() => { if (toast) toast.remove(); }, 4000);
                 return;
@@ -767,6 +773,13 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => { if (toast) toast.remove(); }, 4000);
         } catch (e) {
             console.error('Export Error:', e);
+            if (window.HyperionErrorTracker) {
+                window.HyperionErrorTracker.trackError('export_error', e, {
+                    stage: 'render_encode',
+                    format: settings.exportFormat || 'mp4',
+                    codec: settings.videoCodec || 'h264'
+                });
+            }
             if (toast) {
                 toast.innerText = 'Export Failed. Check console for details.';
                 setTimeout(() => { if (toast) toast.remove(); }, 4000);

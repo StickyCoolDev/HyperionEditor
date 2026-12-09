@@ -137,7 +137,10 @@
         if (!pmState.initialized || !pmState.activeSequenceId) return;
         clearTimeout(pmState.saveTimer);
         pmState.saveTimer = setTimeout(() => {
-            saveActiveSequenceNow().catch((err) => console.error('Auto-save sequence failed:', err));
+            saveActiveSequenceNow().catch((err) => {
+                console.error('Auto-save sequence failed:', err);
+                if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('storage_error', err, { action: 'autosave_sequence' });
+            });
         }, 320);
     }
 
@@ -691,6 +694,7 @@
             showStudioToast(`Exported "${proj.name}.hyperproj"`);
         } catch (err) {
             console.error('Project export failed:', err);
+            if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('project_io_error', err, { action: 'export_hyperproj' });
             showStudioToast('Failed to export project', true);
         }
     }
@@ -790,6 +794,7 @@
             showStudioToast(`Imported "${bundle.project.name}"`);
         } catch (err) {
             console.error('Project import failed:', err);
+            if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('project_io_error', err, { action: 'import_hyperproj' });
             showStudioToast(err.message || 'Invalid project file', true);
         }
     }
@@ -1301,9 +1306,15 @@
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
-            init().catch((err) => console.error('ProjectManager init error:', err));
+            init().catch((err) => {
+                console.error('ProjectManager init error:', err);
+                if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('init_error', err, { module: 'ProjectManager' });
+            });
         });
     } else {
-        init().catch((err) => console.error('ProjectManager init error:', err));
+        init().catch((err) => {
+            console.error('ProjectManager init error:', err);
+            if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('init_error', err, { module: 'ProjectManager' });
+        });
     }
 })();

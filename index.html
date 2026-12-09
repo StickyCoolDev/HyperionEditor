@@ -19,6 +19,7 @@
     <script src="/coi-serviceworker.js"></script>
     <!-- Umami Analytics -->
     <script defer src="https://cloud.umami.is/script.js" data-website-id="cac6b9a8-7006-4e2c-956b-5b53a013bcc5"></script>
+    <script src="/js/error-tracker.js"></script>
     <!-- Compiled Tailwind CSS and Satoshi Typography are loaded via /src/styles/main.css -->
     <script type="module" src="/src/scripts/firebase-client.ts"></script>
     <!-- Lucide Icons -->
@@ -3151,6 +3152,7 @@
                         }
                     } catch (err) {
                         console.error("Failed to load media items for selector:", err);
+                        if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('media_error', err, { action: 'media_selector_load' });
                         grid.innerHTML = '<div class="col-span-full py-4 text-center text-xs text-red-400">Failed to load media files</div>';
                     }
                 }
@@ -3397,6 +3399,7 @@
                             }
                         } catch (err) {
                             console.error("Failed to process uploaded file:", err);
+                            if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('media_error', err, { action: 'media_selector_upload' });
                         }
                     }
 
@@ -5108,6 +5111,7 @@
                                     updatePropertiesPanel(state.targetBlock);
                                 }
                             } catch (err) {
+                                if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('font_error', err, { action: 'import_font_file' });
                                 showFontStatus(err.message || 'Font import failed', true);
                             }
                         }
@@ -5134,6 +5138,7 @@
                         updatePropertiesPanel(state.targetBlock);
                     }
                 } catch (err) {
+                    if (window.HyperionErrorTracker) window.HyperionErrorTracker.trackError('font_error', err, { action: 'import_font_url' });
                     showFontStatus(err.message || 'Could not load font', true);
                 }
             };

@@ -175,6 +175,12 @@
                 try {
                     await window.HyperionAuth.signIn();
                 } catch (err) {
+                    const code = err && err.code ? String(err.code) : '';
+                    if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+                        if (window.HyperionErrorTracker) {
+                            window.HyperionErrorTracker.trackError('auth_error', err, { stage: 'agent_signin', code });
+                        }
+                    }
                     if (errEl) {
                         errEl.textContent = 'Sign-in could not be completed. Please try again.';
                         errEl.classList.remove('hidden');
@@ -350,6 +356,9 @@
             renderAgentPanel();
         } catch (err) {
             console.error('Failed to apply AI plan:', err);
+            if (window.HyperionErrorTracker) {
+                window.HyperionErrorTracker.trackError('ai_plan_apply_error', err, { stage: 'apply_plan' });
+            }
         }
     }
 
@@ -427,7 +436,9 @@
 
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                throw new Error(data.error || 'Could not complete your request.');
+                const apiErr = new Error(data.error || 'Could not complete your request.');
+                apiErr.httpStatus = res.status;
+                throw apiErr;
             }
 
             const hasPlan = Boolean(data.yaml);
@@ -443,6 +454,11 @@
             });
             if (assistantMsg) agentState.messages.push(assistantMsg);
         } catch (err) {
+            if (window.HyperionErrorTracker) {
+                window.HyperionErrorTracker.trackError('ai_agent_error', err, {
+                    status: err && err.httpStatus ? err.httpStatus : 'network'
+                });
+            }
             const errMsg = await saveAIMessageToDB({
                 projectId,
                 sequenceId,
