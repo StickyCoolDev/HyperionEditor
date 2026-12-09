@@ -443,7 +443,7 @@
 
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const apiErr = new Error(data.error || 'Could not complete your request.');
+                const apiErr = new Error(data.error || `Server error (HTTP ${res.status}). Please try again.`);
                 apiErr.httpStatus = res.status;
                 apiErr.errorCode = data.code || '';
                 throw apiErr;

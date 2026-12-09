@@ -3,7 +3,7 @@ import type { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import type { FunctionDeclaration, Content } from '@google/genai';
 import { initializeApp, getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -16,7 +16,10 @@ const API_ONLY = process.env.API_ONLY === 'true';
 
 // Resolve Firebase project ID from environment first (for standalone server deploys),
 // falling back to local firebase-applet-config.json when present.
-let firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
+let firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || '')
+  .trim()
+  .replace(/^["']|["']$/g, '')
+  .trim();
 if (!firebaseProjectId) {
   const candidateConfigPaths = [
     path.resolve(__dirname, 'firebase-applet-config.json'),
@@ -27,7 +30,7 @@ if (!firebaseProjectId) {
       try {
         const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
         if (cfg && typeof cfg.projectId === 'string' && cfg.projectId !== 'remixed-project-id') {
-          firebaseProjectId = cfg.projectId;
+          firebaseProjectId = cfg.projectId.trim();
           break;
         }
       } catch (err) {
@@ -55,13 +58,14 @@ const VALID_YAML_OPS = new Set([
   'add_keyframe'
 ]);
 
-// Internal 4-model router with per-model cooldown tracking (never exposed to client UI)
+// Internal model router with per-model cooldown tracking (never exposed to client UI)
 const MODEL_TIERS = {
   complex: [
     'gemini-4-hydrogen',
     'gemini-2.5-flash',
     'gemini-3.1-flash-lite',
-    'gemini-2.5-flash-lite'
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-pro'
   ],
   fast: [
     'gemini-4-hydrogen',
@@ -98,57 +102,140 @@ function getOrderedCandidateModels(prompt: string, context: Record<string, unkno
   return [...ready, ...cooling];
 }
 
-function recordModelFailure(modelName: string, err: unknown): boolean {
-  const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
-  const status = Number((err as { status?: number; code?: number })?.status || (err as { code?: number })?.code || 0);
+interface ParsedGeminiError {
+  status: number;
+  apiStatus: string;
+  reason: string;
+  isInvalidKey: boolean;
+  isPermissionDenied: boolean;
+  isRateLimit: boolean;
+  isUnavailable: boolean;
+  isNotFound: boolean;
+  isBadRequest: boolean;
+  isNetworkError: boolean;
+}
 
-  if (
+function sanitizeDiagnosticText(text: string): string {
+  return String(text || '')
+    .replace(/AIza[0-9A-Za-z\-_]{10,}/g, '[redacted]')
+    .replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer [redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+function extractGeminiErrorInfo(err: unknown): ParsedGeminiError {
+  const errObj = (err && typeof err === 'object') ? (err as Record<string, unknown>) : {};
+  const rawMessage = String(errObj.message || err || '');
+  let status = Number(errObj.status || errObj.statusCode || errObj.code || 0);
+  let apiStatus = '';
+  let reason = rawMessage;
+
+  const jsonMatch = rawMessage.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as { error?: { code?: number; status?: string; message?: string } };
+      if (parsed?.error) {
+        if (!status && typeof parsed.error.code === 'number') status = parsed.error.code;
+        if (typeof parsed.error.status === 'string') apiStatus = parsed.error.status;
+        if (typeof parsed.error.message === 'string') reason = parsed.error.message;
+      }
+    } catch {
+      // Ignore non-JSON error text
+    }
+  }
+
+  const combined = `${rawMessage} ${apiStatus} ${reason}`.toLowerCase();
+  const isInvalidKey =
+    combined.includes('api_key_invalid') ||
+    combined.includes('api key not valid') ||
+    combined.includes('invalid api key');
+  const isPermissionDenied =
+    !isInvalidKey &&
+    (status === 403 || apiStatus === 'PERMISSION_DENIED' || combined.includes('permission_denied') || combined.includes('permission denied'));
+  const isRateLimit =
     status === 429 ||
-    msg.includes('429') ||
-    msg.includes('resource_exhausted') ||
-    msg.includes('rate limit') ||
-    msg.includes('quota')
-  ) {
+    apiStatus === 'RESOURCE_EXHAUSTED' ||
+    combined.includes('resource_exhausted') ||
+    combined.includes('rate limit') ||
+    combined.includes('quota');
+  const isUnavailable =
+    status === 503 ||
+    status === 502 ||
+    status === 504 ||
+    apiStatus === 'UNAVAILABLE' ||
+    combined.includes('503') ||
+    combined.includes('unavailable') ||
+    combined.includes('overloaded') ||
+    combined.includes('high demand');
+  const isNotFound =
+    status === 404 ||
+    apiStatus === 'NOT_FOUND' ||
+    combined.includes('not_found') ||
+    combined.includes('is not found for api version') ||
+    combined.includes('not supported for generatecontent');
+  const isBadRequest =
+    !isInvalidKey &&
+    !isNotFound &&
+    (status === 400 || apiStatus === 'INVALID_ARGUMENT' || combined.includes('invalid_argument') || combined.includes('invalid argument'));
+  const isNetworkError =
+    !status &&
+    (combined.includes('fetch failed') ||
+      combined.includes('econnreset') ||
+      combined.includes('etimedout') ||
+      combined.includes('enotfound') ||
+      combined.includes('econnrefused') ||
+      combined.includes('network'));
+
+  return {
+    status,
+    apiStatus,
+    reason: sanitizeDiagnosticText(reason || rawMessage),
+    isInvalidKey,
+    isPermissionDenied,
+    isRateLimit,
+    isUnavailable,
+    isNotFound,
+    isBadRequest,
+    isNetworkError
+  };
+}
+
+function recordModelFailure(modelName: string, info: ParsedGeminiError, applyTransientCooldown = true): boolean {
+  if (info.isRateLimit) {
     modelCooldownUntil.set(modelName, Date.now() + 60_000);
     return true;
   }
-  if (status === 503 || msg.includes('503') || msg.includes('unavailable') || msg.includes('overloaded')) {
-    modelCooldownUntil.set(modelName, Date.now() + 30_000);
+  if (info.isUnavailable) {
+    if (applyTransientCooldown) {
+      modelCooldownUntil.set(modelName, Date.now() + 30_000);
+    }
     return true;
   }
-  if (
-    status === 403 ||
-    status === 404 ||
-    msg.includes('403') ||
-    msg.includes('404') ||
-    msg.includes('permission_denied') ||
-    msg.includes('permission denied') ||
-    msg.includes('not_found') ||
-    msg.includes('not found') ||
-    msg.includes('not supported') ||
-    msg.includes('invalid argument')
-  ) {
+  if (info.isNotFound) {
+    modelCooldownUntil.set(modelName, Date.now() + 600_000);
+    return true;
+  }
+  if (info.isPermissionDenied || info.isBadRequest) {
     modelCooldownUntil.set(modelName, Date.now() + 300_000);
     return true;
   }
   return false;
 }
 
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function buildModelConfig(
-  modelName: string,
+  _modelName: string,
   systemInstruction: string,
   functionDeclarations: FunctionDeclaration[]
 ): Record<string, unknown> {
-  const baseConfig: Record<string, unknown> = {
+  return {
     systemInstruction,
     tools: [{ functionDeclarations }]
   };
-
-  // Compatibility guardrails per model series
-  if (modelName === 'gemini-3.1-flash-lite') {
-    baseConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-  }
-  return baseConfig;
 }
 
 function validateAndParsePlanYaml(rawYaml: string): { ok: true; yaml: string; actionCount: number } | { ok: false; error: string } {
@@ -461,7 +548,10 @@ async function runAgentWithModel(
     }
 
     if (candidateContent) {
-      contents.push(candidateContent);
+      contents.push({
+        role: candidateContent.role || 'model',
+        parts: candidateContent.parts || []
+      });
     }
 
     const functionResponses: Array<{
@@ -471,6 +561,7 @@ async function runAgentWithModel(
     for (const call of calls) {
       const toolName = call.name || '';
       const args = (call.args || {}) as Record<string, unknown>;
+      const callIdPart = call.id ? { id: call.id } : {};
 
       if (toolName === 'inspect_timeline') {
         if (!toolActivities.includes('Checked timeline & clips')) {
@@ -478,7 +569,7 @@ async function runAgentWithModel(
         }
         functionResponses.push({
           functionResponse: {
-            id: call.id,
+            ...callIdPart,
             name: toolName,
             response: executeReadOnlyTool(toolName, context)
           }
@@ -489,7 +580,7 @@ async function runAgentWithModel(
         }
         functionResponses.push({
           functionResponse: {
-            id: call.id,
+            ...callIdPart,
             name: toolName,
             response: executeReadOnlyTool(toolName, context)
           }
@@ -500,7 +591,7 @@ async function runAgentWithModel(
         }
         functionResponses.push({
           functionResponse: {
-            id: call.id,
+            ...callIdPart,
             name: toolName,
             response: executeReadOnlyTool(toolName, context)
           }
@@ -520,7 +611,7 @@ async function runAgentWithModel(
           };
           functionResponses.push({
             functionResponse: {
-              id: call.id,
+              ...callIdPart,
               name: toolName,
               response: { ok: true, actionCount: check.actionCount }
             }
@@ -528,7 +619,7 @@ async function runAgentWithModel(
         } else {
           functionResponses.push({
             functionResponse: {
-              id: call.id,
+              ...callIdPart,
               name: toolName,
               response: { ok: false, error: check.error }
             }
@@ -537,7 +628,7 @@ async function runAgentWithModel(
       } else {
         functionResponses.push({
           functionResponse: {
-            id: call.id,
+            ...callIdPart,
             name: toolName,
             response: { error: 'Unsupported tool' }
           }
@@ -572,21 +663,31 @@ async function runAgentWithModel(
 
 async function verifyFirebaseUser(req: Request, res: Response, next: NextFunction) {
   if (!adminApp) {
-    res.status(503).json({ error: 'Authentication service is not configured.' });
+    res.status(503).json({
+      error: 'Authentication service is not configured on the server (missing FIREBASE_PROJECT_ID).',
+      code: 'AUTH_NOT_CONFIGURED'
+    });
     return;
   }
   const authHeader = String(req.headers.authorization || '');
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match || !match[1]) {
-    res.status(401).json({ error: 'Sign in with Google to use the AI Agent.' });
+    res.status(401).json({
+      error: 'Sign in with Google to use the AI Agent.',
+      code: 'AUTH_REQUIRED'
+    });
     return;
   }
   try {
     const decoded = await getAuth(adminApp).verifyIdToken(match[1]);
     (req as Request & { userUid?: string }).userUid = decoded.uid;
     next();
-  } catch {
-    res.status(401).json({ error: 'Your session expired. Please sign in again.' });
+  } catch (err) {
+    console.warn('Firebase token verification failed:', sanitizeDiagnosticText((err as Error)?.message || String(err)));
+    res.status(401).json({
+      error: 'Your session expired or could not be verified. Please sign in again.',
+      code: 'AUTH_INVALID_TOKEN'
+    });
   }
 }
 
@@ -622,7 +723,18 @@ async function startServer() {
   const app = express();
 
   app.use(createCorsMiddleware());
-  app.use(express.json({ limit: '512kb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (err && typeof err === 'object' && 'status' in err && req.path.startsWith('/api/')) {
+      const status = Number((err as { status?: number }).status || 400);
+      res.status(status).json({
+        error: status === 413 ? 'Timeline context is too large for a single AI request.' : 'Invalid JSON request payload.',
+        code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON'
+      });
+      return;
+    }
+    next(err);
+  });
 
   // Ensure any stale service worker updates immediately and keep COOP compatible with Google Sign-In popups
   app.use((req, res, next) => {
@@ -635,7 +747,11 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      authConfigured: Boolean(adminApp),
+      aiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim())
+    });
   });
 
   app.post('/api/ai/agent', verifyFirebaseUser, async (req, res) => {
@@ -669,10 +785,52 @@ async function startServer() {
     });
 
     const candidates = getOrderedCandidateModels(prompt, context);
-    let lastError: unknown = null;
-    let sawRateLimit = false;
-    let sawPermissionDenied = false;
-    let invalidKeyError: unknown = null;
+    const attemptErrors: Array<{ model: string; status: number; apiStatus: string; reason: string }> = [];
+    const retryableModels: string[] = [];
+
+    let invalidKeyInfo: ParsedGeminiError | null = null;
+    let rateLimitInfo: ParsedGeminiError | null = null;
+    let unavailableInfo: ParsedGeminiError | null = null;
+    let badRequestInfo: ParsedGeminiError | null = null;
+    let permissionInfo: ParsedGeminiError | null = null;
+    let networkInfo: ParsedGeminiError | null = null;
+    let lastInfo: ParsedGeminiError | null = null;
+
+    const recordAttemptOutcome = (modelName: string, err: unknown, isRetryRound: boolean): ParsedGeminiError => {
+      const info = extractGeminiErrorInfo(err);
+      lastInfo = info;
+      attemptErrors.push({
+        model: modelName,
+        status: info.status,
+        apiStatus: info.apiStatus,
+        reason: info.reason
+      });
+
+      if (info.isInvalidKey) {
+        invalidKeyInfo = info;
+      } else if (info.isRateLimit) {
+        rateLimitInfo = info;
+      } else if (info.isUnavailable) {
+        unavailableInfo = info;
+      } else if (info.isBadRequest) {
+        badRequestInfo = info;
+      } else if (info.isPermissionDenied) {
+        permissionInfo = info;
+      } else if (info.isNetworkError) {
+        networkInfo = info;
+      }
+
+      if (!isRetryRound && (info.isUnavailable || info.isNetworkError)) {
+        if (!retryableModels.includes(modelName)) {
+          retryableModels.push(modelName);
+        }
+        console.warn(`AI router model ${modelName} transient failure (queued for retry):`, info.status || 'network', info.reason);
+      } else {
+        recordModelFailure(modelName, info, true);
+        console.warn(`AI router model ${modelName} failed (${info.status || 'error'} ${info.apiStatus}):`, info.reason);
+      }
+      return info;
+    };
 
     for (const modelName of candidates) {
       try {
@@ -685,30 +843,46 @@ async function startServer() {
         });
         return;
       } catch (err) {
-        lastError = err;
-        const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
-        const errStatus = Number((err as { status?: number; code?: number })?.status || (err as { code?: number })?.code || 0);
-
-        if (msg.includes('api_key_invalid') || msg.includes('api key not valid')) {
-          invalidKeyError = err;
-          console.error(`AI invalid API key on ${modelName}:`, (err as Error)?.message || err);
+        const info = recordAttemptOutcome(modelName, err, false);
+        if (info.isInvalidKey) {
           break;
         }
-
-        if (errStatus === 403 || msg.includes('permission_denied') || msg.includes('permission denied')) {
-          sawPermissionDenied = true;
-        }
-
-        if (errStatus === 429 || msg.includes('429') || msg.includes('resource_exhausted') || msg.includes('quota')) {
-          sawRateLimit = true;
-        }
-
-        const shouldFailover = recordModelFailure(modelName, err);
-        console.warn(`AI router model ${modelName} failed (${shouldFailover ? 'failing over' : 'retrying next'}):`, (err as Error)?.message || err);
       }
     }
 
-    if (invalidKeyError) {
+    // Retry transient 503/network failures with exponential backoff before failing
+    const retryDelays = [700, 1500];
+    for (let round = 0; round < retryDelays.length && retryableModels.length > 0 && !invalidKeyInfo; round++) {
+      await delayMs(retryDelays[round]);
+      const modelsThisRound = [...retryableModels];
+      retryableModels.length = 0;
+
+      for (const modelName of modelsThisRound) {
+        try {
+          const result = await runAgentWithModel(ai, modelName, prompt, history, context);
+          res.json({
+            message: result.message,
+            summarySteps: result.summarySteps,
+            yaml: result.yaml,
+            toolActivities: result.toolActivities
+          });
+          return;
+        } catch (err) {
+          const isFinalRound = round === retryDelays.length - 1;
+          const info = recordAttemptOutcome(modelName, err, isFinalRound);
+          if (info.isInvalidKey) {
+            break;
+          }
+          if (!isFinalRound && (info.isUnavailable || info.isNetworkError)) {
+            retryableModels.push(modelName);
+          }
+        }
+      }
+    }
+
+    console.error('AI agent all candidate models failed:', JSON.stringify(attemptErrors));
+
+    if (invalidKeyInfo) {
       res.status(502).json({
         error: 'The server Gemini API key was rejected as invalid. Please verify GEMINI_API_KEY in your server environment.',
         code: 'GEMINI_KEY_INVALID'
@@ -716,7 +890,7 @@ async function startServer() {
       return;
     }
 
-    if (sawRateLimit) {
+    if (rateLimitInfo) {
       res.status(429).json({
         error: 'The AI assistant is temporarily busy or quota-limited. Please try again in a few seconds.',
         code: 'GEMINI_RATE_LIMIT'
@@ -724,24 +898,54 @@ async function startServer() {
       return;
     }
 
-    if (sawPermissionDenied) {
-      const rawMsg = String((lastError as { message?: string })?.message || '')
-        .replace(/AIza[0-9A-Za-z\-_]{10,}/g, '[redacted]')
-        .slice(0, 180);
+    if (unavailableInfo) {
+      res.status(503).json({
+        error: 'Gemini AI servers are temporarily overloaded (503). Please try again in a few seconds.',
+        code: 'GEMINI_SERVICE_UNAVAILABLE'
+      });
+      return;
+    }
+
+    if (badRequestInfo) {
+      const detail = badRequestInfo.reason ? ` (${badRequestInfo.reason})` : '';
       res.status(502).json({
-        error: `Gemini API permission denied (${rawMsg || '403'}). Ensure Generative Language API is enabled and the key has no HTTP-referrer restrictions.`,
+        error: `Gemini rejected the request format (400)${detail}.`,
+        code: 'GEMINI_INVALID_REQUEST'
+      });
+      return;
+    }
+
+    if (permissionInfo) {
+      const detail = permissionInfo.reason || '403';
+      res.status(502).json({
+        error: `Gemini API permission denied (${detail}). Ensure Generative Language API is enabled and the key has no HTTP-referrer restrictions.`,
         code: 'GEMINI_PERMISSION_DENIED'
       });
       return;
     }
 
-    const lastStatus = Number((lastError as { status?: number })?.status || 502);
-    const errorCode = lastStatus === 404
-      ? 'GEMINI_MODEL_NOT_FOUND'
-      : (lastStatus === 400 ? 'GEMINI_INVALID_REQUEST' : 'GEMINI_UPSTREAM_ERROR');
+    if (networkInfo) {
+      const detail = networkInfo.reason ? ` (${networkInfo.reason})` : '';
+      res.status(502).json({
+        error: `Server could not reach Gemini API${detail}. Please try again.`,
+        code: 'GEMINI_NETWORK_ERROR'
+      });
+      return;
+    }
+
+    const fallbackInfo = lastInfo as ParsedGeminiError | null;
+    if (fallbackInfo?.isNotFound) {
+      res.status(502).json({
+        error: 'None of the configured Gemini models were available for this API key (404).',
+        code: 'GEMINI_MODEL_NOT_FOUND'
+      });
+      return;
+    }
+
+    const detail = fallbackInfo?.reason ? ` (${fallbackInfo.reason})` : '';
     res.status(502).json({
-      error: 'Could not complete your request right now. Please try again.',
-      code: errorCode
+      error: `Could not complete your request right now${detail}. Please try again.`,
+      code: 'GEMINI_UPSTREAM_ERROR'
     });
   });
 
