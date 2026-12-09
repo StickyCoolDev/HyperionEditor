@@ -58,16 +58,16 @@ const VALID_YAML_OPS = new Set([
 // Internal 4-model router with per-model cooldown tracking (never exposed to client UI)
 const MODEL_TIERS = {
   complex: [
+    'gemini-4-hydrogen',
     'gemini-2.5-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-2.5-flash-lite',
-    'gemini-3.1-flash-lite'
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash-lite'
   ],
   fast: [
-    'gemini-3.5-flash-lite',
-    'gemini-2.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-3.1-flash-lite',
     'gemini-2.5-flash',
-    'gemini-3.1-flash-lite'
+    'gemini-2.5-flash-lite'
   ]
 };
 
@@ -213,27 +213,15 @@ function stripTechnicalCodeFromMessage(text: string): string {
 const AGENT_TOOLS: FunctionDeclaration[] = [
   {
     name: 'inspect_timeline',
-    description: 'Inspect the active sequence canvas resolution, FPS, playhead time, tracks, and all current timeline clips/blocks.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {}
-    }
+    description: 'Inspect the active sequence canvas resolution, FPS, playhead time, tracks, and all current timeline clips/blocks.'
   },
   {
     name: 'inspect_media',
-    description: 'List all media files currently available in the active project media bin (videos, images, audio).',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {}
-    }
+    description: 'List all media files currently available in the active project media bin (videos, images, audio).'
   },
   {
     name: 'inspect_fonts_and_vfx',
-    description: 'List available project fonts, built-in VFX effect presets, and supported keyframe properties.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {}
-    }
+    description: 'List available project fonts, built-in VFX effect presets, and supported keyframe properties.'
   },
   {
     name: 'plan_timeline_yaml',
@@ -420,11 +408,21 @@ async function runAgentWithModel(
   for (const turn of history.slice(-10)) {
     const role = turn.role === 'assistant' ? 'model' : 'user';
     const text = String(turn.text || '').trim().slice(0, 1200);
-    if (text) {
+    if (!text) continue;
+    if (contents.length === 0 && role === 'model') continue;
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === role && Array.isArray(prev.parts)) {
+      prev.parts.push({ text });
+    } else {
       contents.push({ role, parts: [{ text }] });
     }
   }
-  contents.push({ role: 'user', parts: [{ text: prompt }] });
+  const lastTurn = contents[contents.length - 1];
+  if (lastTurn && lastTurn.role === 'user' && Array.isArray(lastTurn.parts)) {
+    lastTurn.parts.push({ text: prompt });
+  } else {
+    contents.push({ role: 'user', parts: [{ text: prompt }] });
+  }
 
   const toolActivities: string[] = [];
   let capturedPlan: { yaml: string; summarySteps: string[]; assistantMessage: string } | null = null;
@@ -637,9 +635,12 @@ async function startServer() {
   });
 
   app.post('/api/ai/agent', verifyFirebaseUser, async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
     if (!apiKey) {
-      res.status(503).json({ error: 'AI service key is not configured on the server.' });
+      res.status(503).json({
+        error: 'AI service key is not configured on the server.',
+        code: 'GEMINI_KEY_MISSING'
+      });
       return;
     }
 
@@ -657,12 +658,13 @@ async function startServer() {
 
     const ai = new GoogleGenAI({
       apiKey,
-      apiVersion: 'v1beta',
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
     });
 
     const candidates = getOrderedCandidateModels(prompt, context);
     let lastError: unknown = null;
+    let sawRateLimit = false;
+    let keyError: unknown = null;
 
     for (const modelName of candidates) {
       try {
@@ -676,17 +678,53 @@ async function startServer() {
         return;
       } catch (err) {
         lastError = err;
+        const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
+        const errStatus = Number((err as { status?: number; code?: number })?.status || (err as { code?: number })?.code || 0);
+
+        if (
+          errStatus === 403 ||
+          msg.includes('api_key_invalid') ||
+          msg.includes('api key not valid') ||
+          msg.includes('permission_denied') ||
+          msg.includes('permission denied')
+        ) {
+          keyError = err;
+          console.error(`AI key/permission failure on ${modelName}:`, (err as Error)?.message || err);
+          break;
+        }
+
+        if (errStatus === 429 || msg.includes('429') || msg.includes('resource_exhausted') || msg.includes('quota')) {
+          sawRateLimit = true;
+        }
+
         const shouldFailover = recordModelFailure(modelName, err);
         console.warn(`AI router model ${modelName} failed (${shouldFailover ? 'failing over' : 'retrying next'}):`, (err as Error)?.message || err);
       }
     }
 
-    const status = Number((lastError as { status?: number })?.status || 502);
-    const isRateLimited = status === 429;
-    res.status(isRateLimited ? 429 : 502).json({
-      error: isRateLimited
-        ? 'The AI assistant is temporarily busy. Please try again in a few seconds.'
-        : 'Could not complete your request right now. Please try again.'
+    if (keyError) {
+      res.status(502).json({
+        error: 'The server Gemini API key is invalid, restricted, or lacks permission. Please verify GEMINI_API_KEY in your server environment.',
+        code: 'GEMINI_KEY_ERROR'
+      });
+      return;
+    }
+
+    if (sawRateLimit) {
+      res.status(429).json({
+        error: 'The AI assistant is temporarily busy or quota-limited. Please try again in a few seconds.',
+        code: 'GEMINI_RATE_LIMIT'
+      });
+      return;
+    }
+
+    const lastStatus = Number((lastError as { status?: number })?.status || 502);
+    const errorCode = lastStatus === 404
+      ? 'GEMINI_MODEL_NOT_FOUND'
+      : (lastStatus === 400 ? 'GEMINI_INVALID_REQUEST' : 'GEMINI_UPSTREAM_ERROR');
+    res.status(502).json({
+      error: 'Could not complete your request right now. Please try again.',
+      code: errorCode
     });
   });
 

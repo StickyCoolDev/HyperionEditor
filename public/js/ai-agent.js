@@ -445,6 +445,7 @@
             if (!res.ok) {
                 const apiErr = new Error(data.error || 'Could not complete your request.');
                 apiErr.httpStatus = res.status;
+                apiErr.errorCode = data.code || '';
                 throw apiErr;
             }
 
@@ -463,7 +464,8 @@
         } catch (err) {
             if (window.HyperionErrorTracker) {
                 window.HyperionErrorTracker.trackError('ai_agent_error', err, {
-                    status: err && err.httpStatus ? err.httpStatus : 'network'
+                    status: err && err.httpStatus ? err.httpStatus : 'network',
+                    code: err && err.errorCode ? err.errorCode : ''
                 });
             }
             const errMsg = await saveAIMessageToDB({
