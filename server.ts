@@ -117,8 +117,12 @@ function recordModelFailure(modelName: string, err: unknown): boolean {
     return true;
   }
   if (
+    status === 403 ||
     status === 404 ||
+    msg.includes('403') ||
     msg.includes('404') ||
+    msg.includes('permission_denied') ||
+    msg.includes('permission denied') ||
     msg.includes('not_found') ||
     msg.includes('not found') ||
     msg.includes('not supported') ||
@@ -635,7 +639,10 @@ async function startServer() {
   });
 
   app.post('/api/ai/agent', verifyFirebaseUser, async (req, res) => {
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const apiKey = (process.env.GEMINI_API_KEY || '')
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .trim();
     if (!apiKey) {
       res.status(503).json({
         error: 'AI service key is not configured on the server.',
@@ -664,7 +671,8 @@ async function startServer() {
     const candidates = getOrderedCandidateModels(prompt, context);
     let lastError: unknown = null;
     let sawRateLimit = false;
-    let keyError: unknown = null;
+    let sawPermissionDenied = false;
+    let invalidKeyError: unknown = null;
 
     for (const modelName of candidates) {
       try {
@@ -681,16 +689,14 @@ async function startServer() {
         const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
         const errStatus = Number((err as { status?: number; code?: number })?.status || (err as { code?: number })?.code || 0);
 
-        if (
-          errStatus === 403 ||
-          msg.includes('api_key_invalid') ||
-          msg.includes('api key not valid') ||
-          msg.includes('permission_denied') ||
-          msg.includes('permission denied')
-        ) {
-          keyError = err;
-          console.error(`AI key/permission failure on ${modelName}:`, (err as Error)?.message || err);
+        if (msg.includes('api_key_invalid') || msg.includes('api key not valid')) {
+          invalidKeyError = err;
+          console.error(`AI invalid API key on ${modelName}:`, (err as Error)?.message || err);
           break;
+        }
+
+        if (errStatus === 403 || msg.includes('permission_denied') || msg.includes('permission denied')) {
+          sawPermissionDenied = true;
         }
 
         if (errStatus === 429 || msg.includes('429') || msg.includes('resource_exhausted') || msg.includes('quota')) {
@@ -702,10 +708,10 @@ async function startServer() {
       }
     }
 
-    if (keyError) {
+    if (invalidKeyError) {
       res.status(502).json({
-        error: 'The server Gemini API key is invalid, restricted, or lacks permission. Please verify GEMINI_API_KEY in your server environment.',
-        code: 'GEMINI_KEY_ERROR'
+        error: 'The server Gemini API key was rejected as invalid. Please verify GEMINI_API_KEY in your server environment.',
+        code: 'GEMINI_KEY_INVALID'
       });
       return;
     }
@@ -714,6 +720,17 @@ async function startServer() {
       res.status(429).json({
         error: 'The AI assistant is temporarily busy or quota-limited. Please try again in a few seconds.',
         code: 'GEMINI_RATE_LIMIT'
+      });
+      return;
+    }
+
+    if (sawPermissionDenied) {
+      const rawMsg = String((lastError as { message?: string })?.message || '')
+        .replace(/AIza[0-9A-Za-z\-_]{10,}/g, '[redacted]')
+        .slice(0, 180);
+      res.status(502).json({
+        error: `Gemini API permission denied (${rawMsg || '403'}). Ensure Generative Language API is enabled and the key has no HTTP-referrer restrictions.`,
+        code: 'GEMINI_PERMISSION_DENIED'
       });
       return;
     }
